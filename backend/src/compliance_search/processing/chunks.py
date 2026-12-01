@@ -14,12 +14,12 @@ from typing import Literal
 from pydantic import BaseModel
 
 # Bump when the chunking rules change, so cached embeddings are rebuilt
-CHUNKER_VERSION = "2"
+CHUNKER_VERSION = "3"
 
 
 class Chunk(BaseModel):
 
-    chunk_id: str  # "<document_id>#<label>", e.g. "32025R0301_EN#Article 5"
+    chunk_id: str  # "<document_id>#<unit_type>#<unit_number>#part-<n>"
 
     # from the document API metadata
     document_id: str  # "32025R0301_EN"
@@ -30,6 +30,8 @@ class Chunk(BaseModel):
 
     unit_type: Literal["article", "recital", "annex"]
     label: str  # "Article 5" / "Recital 12" / "Annex III", readable by keys.normalize_article
+    chunk_part: int = 1  # position of this chunk part within the original unit, starting at 1
+    chunk_count: int = 1  # total number of chunk parts created from the original unit
     title: str | None  # article or annex title, None for recitals
     headings: list[str]  # grouping headings above the article, outermost first, e.g. ["TITLE II …", "CHAPTER I …"]
 

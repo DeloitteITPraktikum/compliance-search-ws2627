@@ -2,6 +2,9 @@
 
 Run the parser first (processing/parsing/main.py). The document metadata comes
 from data/metadata/<document_id>.json, written by the document sync.
+
+Each article, recital or annex becomes one or more chunks. Long units are split
+by build_chunks while preserving their unit type, number and part metadata.
 """
 import json
 from collections import Counter
@@ -55,11 +58,20 @@ def main() -> None:
                 raise ValueError("no articles, recitals or annexes found")
             save_chunks(document_id, chunks)
 
-            counts = Counter(chunk.unit_type for chunk in chunks)
+            unit_counts = Counter(
+                (chunk.unit_type, chunk.label)
+                for chunk in chunks
+            )
+            type_counts = Counter(unit_type for unit_type, _ in unit_counts)
             largest = max(chunks, key=lambda chunk: len(chunk.embedding_text))
-            print(f"{progress(run, number)} {document_id}: {counts['article']} articles · "
-                  f"{counts['recital']} recitals · {counts['annex']} annexes · "
-                  f"largest {largest.label} ({len(largest.embedding_text):,} characters)")
+            largest_part = f"part-{largest.chunk_part}/{largest.chunk_count}"
+            print(f"{progress(run, number)} {document_id}: "
+                  f"{type_counts['article']} articles · "
+                  f"{type_counts['recital']} recitals · "
+                  f"{type_counts['annex']} annexes · "
+                  f"{len(chunks)} chunks · "
+                  f"largest {largest.label} {largest_part} "
+                  f"({len(largest.embedding_text):,} characters)")
 
         except Exception as exc:
             print_failure(run, number, document_id, exc)
