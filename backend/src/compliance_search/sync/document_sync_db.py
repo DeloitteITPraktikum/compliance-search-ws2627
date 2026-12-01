@@ -15,6 +15,7 @@ from compliance_search.clients.database_api import (
 )
 from compliance_search.clients.document_api import downloadDocuments, listDocuments
 from compliance_search.clients.general_REST_api import startSession
+from compliance_search.index.update_chunks import updateChunks
 
 DOCS_URL = os.environ.get("DOCS_URL")
 GATEWAY_KEY = os.environ.get("GATEWAY_KEY")
@@ -142,6 +143,10 @@ def main() -> None:
         SUPABASE_API_KEY,
     )
     print(json.dumps(syncReport, indent=2, ensure_ascii=False))
+        
+    # Bring the chunks in line with the synchronized documents (DEL-102).
+    updateChunks(SUPABASE_URL, SUPABASE_API_KEY, GATEWAY_KEY)
+        
 
 
 if __name__ == "__main__":
