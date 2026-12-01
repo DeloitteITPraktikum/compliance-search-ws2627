@@ -9,36 +9,46 @@ headings and the article, because embeddings do not read article numbers well
 import hashlib
 
 from compliance_search.processing.chunking.group_units import Unit
+from compliance_search.processing.chunking.split_units import split_unit
 from compliance_search.processing.chunks import CHUNKER_VERSION, Chunk
 
 LABEL_WORD = {"article": "Article", "recital": "Recital", "annex": "Annex"}
 
 
 def build_chunks(units: list[Unit], metadata: dict) -> list[Chunk]:
-    """Build one Chunk per unit. metadata is the document's record from the document API."""
+    """Build one or more embedding-sized chunks per legal unit."""
     chunks = []
     for unit in units:
         label = f"{LABEL_WORD[unit.unit_type]} {unit.number}"
         heading = f"{label} – {unit.title}" if unit.title else label
         context_line = " | ".join([metadata["title"], *unit.headings, heading])
-        embedding_text = f"{context_line}\n{unit.text}"
+        parts = split_unit(unit, context_prefix=context_line)
 
-        chunks.append(Chunk(
-            chunk_id=f"{metadata['id']}#{label}",
-            document_id=metadata["id"],
-            family_id=metadata["family_id"],
-            version=metadata["version_date"],
-            language=metadata["language"],
-            doc_type=metadata["doc_type"],
-            unit_type=unit.unit_type,
-            label=label,
-            title=unit.title,
-            headings=unit.headings,
-            page_start=min(unit.pages),
-            page_end=max(unit.pages),
-            text=unit.text,
-            embedding_text=embedding_text,
-            chunker_version=CHUNKER_VERSION,
-            text_hash=hashlib.sha256(embedding_text.encode("utf-8")).hexdigest(),
-        ))
+        for part in parts:
+            embedding_text = f"{context_line}\n{part.text}"
+            chunk_id = (
+                f"{metadata['id']}#{part.unit_type}#{part.number}"
+                f"#part-{part.part}"
+            )
+
+            chunks.append(Chunk(
+                chunk_id=chunk_id,
+                document_id=metadata["id"],
+                family_id=metadata["family_id"],
+                version=metadata["version_date"],
+                language=metadata["language"],
+                doc_type=metadata["doc_type"],
+                unit_type=part.unit_type,
+                label=label,
+                chunk_part=part.part,
+                chunk_count=part.part_count,
+                title=part.title,
+                headings=part.headings,
+                page_start=min(part.pages),
+                page_end=max(part.pages),
+                text=part.text,
+                embedding_text=embedding_text,
+                chunker_version=CHUNKER_VERSION,
+                text_hash=hashlib.sha256(embedding_text.encode("utf-8")).hexdigest(),
+            ))
     return chunks
