@@ -25,3 +25,4 @@ That holds if you take our recommended stack too.
 | [0008](0008-database-provider.md) | The database provider is Supabase with pgvector and | Proposed |
 | [0009](0009-database-type.md) | The database type is a relational database (PostgreSQL) | Proposed |
 | [0010](0010-chunk-delegated-regulations-by-article.md) | Chunk Delegated Regulations by article and recital | Proposed |
+| [0011](0011-database-schema.md) | Database schema with documents bucket & table and chunks table | Proposed |
