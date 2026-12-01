@@ -28,9 +28,8 @@ What happens per document:
 Documents are processed one by one. If a document fails, its old chunks are
 not deleted, the error is printed and the next document continues.
 
-Rows are sent in batches of 100 per request. insertTableRow from
-database_api.py writes one row per request, which would take about 18 minutes
-for 1,000 chunks because of the limit of 60 requests per minute.
+Each row is upserted on ``chunk_id`` with insertTableRow from database_api.py.
+Embeddings are created in batches of 100 chunks per gateway call.
 """
 import json
 import os
@@ -40,9 +39,9 @@ from typing import Any
 
 import requests
 
-from compliance_search.clients.database_api import deleteTableRow, searchTableRows
+from compliance_search.clients.database_api import deleteTableRow, insertTableRow, searchTableRows
 from compliance_search.clients.embedding_api import createEmbeddings, startEmbeddingClient
-from compliance_search.clients.general_REST_api import sendApiRequest, startSession
+from compliance_search.clients.general_REST_api import startSession
 from compliance_search.processing.chunks import Chunk
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
@@ -51,7 +50,7 @@ CHUNKS_FOLDER = REPOSITORY_ROOT / "data" / "chunks"
 CHUNKS_TABLE = "chunks"
 DOCUMENTS_TABLE = "documents"
 ACTIVE = "active"
-BATCH_SIZE = 100  # chunks per embedding call and per database insert
+BATCH_SIZE = 100  # chunks per embedding call
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
 
 def readChunks(chunksFolder: Path = CHUNKS_FOLDER) -> list[Chunk]:
@@ -158,30 +157,6 @@ def buildRow(chunk: Chunk, embedding: list[float]) -> dict[str, Any]:
     return {**chunk.model_dump(), "embedding_vector": embedding}
 
 
-def saveRows(session: requests.Session, supabaseUrl: str, rows: list[dict[str, Any]]) -> None:
-    """Upsert many rows into the table chunks with one request.
-
-    Uses the same Supabase upsert as insertTableRow (on_conflict=chunk_id), but for a
-    whole batch instead of one row.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Supabase project URL.
-        rows: Rows built by buildRow.
-
-    Raises:
-        requests.HTTPError: If Supabase rejects the rows.
-    """
-    sendApiRequest(
-        session,
-        "POST",
-        f"{supabaseUrl.rstrip('/')}/rest/v1/{CHUNKS_TABLE}",
-        params={"on_conflict": "chunk_id"},
-        jsonData=rows,
-        headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
-    )
-
-
 def updateDocument(
     session: requests.Session,
     supabaseUrl: str,
@@ -204,7 +179,7 @@ def updateDocument(
         documentId: The document.
         chunks: All new chunks of this document.
         stored: Stored chunks from loadStoredChunks.
-        batchSize: Number of chunks per embedding call and database insert.
+        batchSize: Number of chunks per embedding call.
 
     Returns:
         Counts of stored and removed chunks.
@@ -218,7 +193,10 @@ def updateDocument(
     for start in range(0, len(toStore), batchSize):
         batch = toStore[start:start + batchSize]
         embeddings = createEmbeddings(embeddingClient, [chunk.embedding_text for chunk in batch])
-        saveRows(session, supabaseUrl, [buildRow(chunk, embedding) for chunk, embedding in zip(batch, embeddings)])
+        for chunk, embedding in zip(batch, embeddings):
+            insertTableRow(
+                session, supabaseUrl, CHUNKS_TABLE, buildRow(chunk, embedding), conflictColumn="chunk_id"
+            )
 
     for chunkId in stale:
         deleteTableRow(session, supabaseUrl, CHUNKS_TABLE, "chunk_id", chunkId)

@@ -46,12 +46,14 @@ class FakeDatabase:
             ]
         return rows[offset:offset + limit]
 
-    def save(self, session, supabaseUrl, rows):
-        if self.failFor and any(row["document_id"] == self.failFor for row in rows):
+    def insert(self, session, supabaseUrl, table, row, *, conflictColumn=None, timeout=30):
+        assert table == "chunks"
+        assert conflictColumn == "chunk_id"
+        if row["document_id"] == self.failFor:
             raise requests.HTTPError("insert or update violates foreign key constraint")
-        for row in rows:
-            fields = {key: value for key, value in row.items() if key != "embedding_vector"}
-            self.chunks[row["chunk_id"]] = Chunk(**fields)
+        fields = {key: value for key, value in row.items() if key != "embedding_vector"}
+        self.chunks[row["chunk_id"]] = Chunk(**fields)
+        return [row]
 
     def delete(self, session, supabaseUrl, table, column, value, *, timeout=30):
         assert table == "chunks"
@@ -67,7 +69,7 @@ class FakeDatabase:
 
 def useFakes(monkeypatch, database):
     monkeypatch.setattr(store_chunks, "searchTableRows", database.search)
-    monkeypatch.setattr(store_chunks, "saveRows", database.save)
+    monkeypatch.setattr(store_chunks, "insertTableRow", database.insert)
     monkeypatch.setattr(store_chunks, "deleteTableRow", database.delete)
     monkeypatch.setattr(store_chunks, "createEmbeddings", database.embed)
 
@@ -177,16 +179,3 @@ def test_stored_rows_are_read_page_by_page(monkeypatch):
     useFakes(monkeypatch, database)
 
     assert len(store_chunks.loadDocumentStatuses(None, URL)) == 2500
-
-
-def test_rows_are_upserted_on_chunk_id_in_one_request(monkeypatch):
-    calls = []
-    monkeypatch.setattr(store_chunks, "sendApiRequest", lambda *args, **kwargs: calls.append((args, kwargs)))
-
-    store_chunks.saveRows(None, URL + "/", [{"chunk_id": "a"}, {"chunk_id": "b"}])
-
-    (args, kwargs), = calls
-    assert args[1:] == ("POST", "https://example.supabase.co/rest/v1/chunks")
-    assert kwargs["params"] == {"on_conflict": "chunk_id"}
-    assert kwargs["jsonData"] == [{"chunk_id": "a"}, {"chunk_id": "b"}]
-    assert "merge-duplicates" in kwargs["headers"]["Prefer"]
