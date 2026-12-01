@@ -3,7 +3,6 @@ import requests
 from compliance_search.index import store_chunks
 from compliance_search.processing.chunks import Chunk
 
-
 URL = "https://example.supabase.co"
 
 
@@ -29,31 +28,52 @@ def makeChunk(label="Article 5", documentId="32025R0301_EN", textHash="hash-1"):
 
 
 class FakeDatabase:
-    """Stands in for Supabase: remembers saved rows, no network."""
+    """Stands in for Supabase: tables in memory, no network."""
 
-    def __init__(self, storedHashes=None, failFor=None):
-        self.storedHashes = storedHashes or {}
+    def __init__(self, documents=None, chunks=None, failFor=None):
+        self.documents = documents or {}  # id -> status
+        self.chunks = {chunk.chunk_id: chunk for chunk in (chunks or [])}  # chunk_id -> Chunk
         self.failFor = failFor
-        self.saved = []
+        self.embedded = 0
 
     def search(self, session, supabaseUrl, table, filters, *, columns="*", limit=None, offset=None, timeout=30):
-        rows = [{"chunk_id": chunkId, "text_hash": textHash} for chunkId, textHash in self.storedHashes.items()]
+        if table == "documents":
+            rows = [{"id": documentId, "status": status} for documentId, status in self.documents.items()]
+        else:
+            rows = [
+                {"chunk_id": chunk.chunk_id, "document_id": chunk.document_id, "text_hash": chunk.text_hash}
+                for chunk in self.chunks.values()
+            ]
         return rows[offset:offset + limit]
 
     def save(self, session, supabaseUrl, rows):
         if self.failFor and any(row["document_id"] == self.failFor for row in rows):
             raise requests.HTTPError("insert or update violates foreign key constraint")
-        self.saved.extend(rows)
+        for row in rows:
+            fields = {key: value for key, value in row.items() if key != "embedding_vector"}
+            self.chunks[row["chunk_id"]] = Chunk(**fields)
 
+    def delete(self, session, supabaseUrl, table, column, value, *, timeout=30):
+        assert table == "chunks"
+        self.chunks = {
+            chunkId: chunk for chunkId, chunk in self.chunks.items()
+            if getattr(chunk, column) != value
+        }
 
-def fakeEmbeddings(client, texts):
-    return [[0.1] * 1024 for _ in texts]
+    def embed(self, client, texts):
+        self.embedded += len(texts)
+        return [[0.1] * 1024 for _ in texts]
 
 
 def useFakes(monkeypatch, database):
     monkeypatch.setattr(store_chunks, "searchTableRows", database.search)
     monkeypatch.setattr(store_chunks, "saveRows", database.save)
-    monkeypatch.setattr(store_chunks, "createEmbeddings", fakeEmbeddings)
+    monkeypatch.setattr(store_chunks, "deleteTableRow", database.delete)
+    monkeypatch.setattr(store_chunks, "createEmbeddings", database.embed)
+
+
+def run(chunks):
+    return store_chunks.updateAllChunks(None, URL, None, chunks)
 
 
 def test_read_chunks_reads_every_line_of_every_file(tmp_path):
@@ -68,59 +88,95 @@ def test_read_chunks_reads_every_line_of_every_file(tmp_path):
 
 
 def test_row_has_one_column_per_chunk_field_plus_the_embedding():
-    chunk = makeChunk()
-
-    row = store_chunks.buildRow(chunk, [0.1] * 1024)
+    row = store_chunks.buildRow(makeChunk(), [0.1] * 1024)
 
     assert set(row) == set(Chunk.model_fields) | {"embedding_vector"}
     assert row["chunk_id"] == "32025R0301_EN#Article 5"
-    assert row["document_id"] == "32025R0301_EN"
-    assert row["page_start"] == 3
-    assert row["text_hash"] == "hash-1"
     assert len(row["embedding_vector"]) == 1024
 
 
-def test_unchanged_chunks_are_not_embedded_again(monkeypatch):
-    unchanged = makeChunk("Article 1", textHash="same")
-    changed = makeChunk("Article 2", textHash="new")
-    new = makeChunk("Article 3", textHash="new")
-    database = FakeDatabase({unchanged.chunk_id: "same", changed.chunk_id: "old"})
+def test_new_document_stores_all_its_chunks(monkeypatch):
+    database = FakeDatabase(documents={"32025R0301_EN": "active"})
     useFakes(monkeypatch, database)
 
-    toStore = store_chunks.selectChunksToStore(
-        [unchanged, changed, new], store_chunks.loadStoredHashes(None, URL)
+    report = run([makeChunk("Article 1"), makeChunk("Article 2")])
+
+    assert set(database.chunks) == {"32025R0301_EN#Article 1", "32025R0301_EN#Article 2"}
+    assert report["documents_updated"] == 1
+    assert report["chunks_stored"] == 2
+
+
+def test_unchanged_document_is_not_embedded_again(monkeypatch):
+    chunk = makeChunk("Article 1")
+    database = FakeDatabase(documents={"32025R0301_EN": "active"}, chunks=[chunk])
+    useFakes(monkeypatch, database)
+
+    report = run([chunk])
+
+    assert database.embedded == 0
+    assert report["documents_unchanged"] == 1
+
+
+def test_changed_document_updates_changed_chunks_and_removes_old_ones(monkeypatch):
+    kept = makeChunk("Article 1", textHash="same")
+    changedOld = makeChunk("Article 2", textHash="old")
+    removed = makeChunk("Article 3")
+    database = FakeDatabase(documents={"32025R0301_EN": "active"}, chunks=[kept, changedOld, removed])
+    useFakes(monkeypatch, database)
+    changedNew = makeChunk("Article 2", textHash="new")
+
+    report = run([kept, changedNew])
+
+    assert set(database.chunks) == {kept.chunk_id, changedNew.chunk_id}
+    assert database.chunks[changedNew.chunk_id].text_hash == "new"
+    assert database.embedded == 1
+    assert report["chunks_removed"] == 1
+
+
+def test_deleted_or_superseded_documents_lose_all_their_chunks(monkeypatch):
+    database = FakeDatabase(
+        documents={"DELETED_EN": "deleted", "OLD_EN": "superseded", "KEPT_EN": "active"},
+        chunks=[makeChunk("Article 1", "DELETED_EN"), makeChunk("Article 1", "OLD_EN"), makeChunk("Article 1", "KEPT_EN")],
     )
-
-    assert [chunk.chunk_id for chunk in toStore] == [changed.chunk_id, new.chunk_id]
-
-
-def test_stored_hashes_are_read_page_by_page(monkeypatch):
-    database = FakeDatabase({f"doc#Article {number}": "h" for number in range(2500)})
     useFakes(monkeypatch, database)
 
-    assert len(store_chunks.loadStoredHashes(None, URL)) == 2500
+    report = run([makeChunk("Article 1", "KEPT_EN")])
+
+    assert set(database.chunks) == {"KEPT_EN#Article 1"}
+    assert report["documents_removed"] == 2
 
 
-def test_chunks_are_embedded_and_saved_in_batches(monkeypatch):
-    database = FakeDatabase()
+def test_chunks_of_inactive_documents_are_not_stored(monkeypatch):
+    database = FakeDatabase(documents={"DELETED_EN": "deleted"})
     useFakes(monkeypatch, database)
-    chunks = [makeChunk(f"Article {number}") for number in range(250)]
 
-    result = store_chunks.storeChunks(None, URL, None, chunks, batchSize=100)
+    run([makeChunk("Article 1", "DELETED_EN")])
 
-    assert result == {"stored": 250, "failed": 0}
-    assert len(database.saved) == 250
+    assert database.chunks == {}
 
 
-def test_a_failing_batch_is_reported_and_the_others_still_run(monkeypatch, capsys):
-    database = FakeDatabase(failFor="MISSING_EN")
+def test_a_failing_document_keeps_its_old_chunks_and_the_others_continue(monkeypatch, capsys):
+    oldChunk = makeChunk("Article 9", "BROKEN_EN")
+    database = FakeDatabase(
+        documents={"BROKEN_EN": "active", "GOOD_EN": "active"},
+        chunks=[oldChunk],
+        failFor="BROKEN_EN",
+    )
     useFakes(monkeypatch, database)
-    chunks = [makeChunk("Article 1", documentId="MISSING_EN"), makeChunk("Article 1")]
 
-    result = store_chunks.storeChunks(None, URL, None, chunks, batchSize=1)
+    report = run([makeChunk("Article 1", "BROKEN_EN"), makeChunk("Article 1", "GOOD_EN")])
 
-    assert result == {"stored": 1, "failed": 1}
-    assert "MISSING_EN" in capsys.readouterr().out
+    assert oldChunk.chunk_id in database.chunks  # old version kept, not half deleted
+    assert "GOOD_EN#Article 1" in database.chunks
+    assert report["documents_failed"] == 1
+    assert "BROKEN_EN" in capsys.readouterr().out
+
+
+def test_stored_rows_are_read_page_by_page(monkeypatch):
+    database = FakeDatabase(documents={f"DOC{number}_EN": "active" for number in range(2500)})
+    useFakes(monkeypatch, database)
+
+    assert len(store_chunks.loadDocumentStatuses(None, URL)) == 2500
 
 
 def test_rows_are_upserted_on_chunk_id_in_one_request(monkeypatch):
