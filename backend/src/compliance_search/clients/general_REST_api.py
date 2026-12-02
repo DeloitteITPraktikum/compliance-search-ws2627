@@ -6,13 +6,14 @@ import logging
 from threading import Lock
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
 MAX_REQUESTS_PER_MINUTE = 60
 
 logger = logging.getLogger(__name__)
-requestTimes: deque[float] = deque()
+requestTimes: dict[str, deque[float]] = {}
 requestLock = Lock()
 
 
@@ -69,17 +70,22 @@ def sendApiRequest(
         RestApiServerError: If the API returns a server error.
         RestApiHTTPError: If the API returns another unsuccessful status.
     """
+    host = urlsplit(url).netloc.casefold()
     for attempt in range(5):
-        with requestLock:
-            now = time.monotonic()
-            while requestTimes and now - requestTimes[0] >= 60:
-                requestTimes.popleft()
+        while True:
+            with requestLock:
+                now = time.monotonic()
+                times = requestTimes.setdefault(host, deque())
+                while times and now - times[0] >= 60:
+                    times.popleft()
 
-            if len(requestTimes) >= MAX_REQUESTS_PER_MINUTE:
-                waitSeconds = 60 - (now - requestTimes[0]) + 0.1
-                time.sleep(waitSeconds)
+                if len(times) < MAX_REQUESTS_PER_MINUTE:
+                    times.append(now)
+                    break
 
-            requestTimes.append(time.monotonic())
+                waitSeconds = 60 - (now - times[0]) + 0.1
+
+            time.sleep(waitSeconds)
 
         try:
             response = session.request(
