@@ -184,6 +184,29 @@ def test_load_openai_client_settings_applies_overrides(monkeypatch):
     assert settings.maxRetries == 3
 
 
+def test_load_openai_client_settings_reads_llm_retry_setting(monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY", "test-key")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "5")
+
+    settings = loadOpenAIClientSettings()
+
+    assert settings.maxRetries == 5
+
+
+def test_load_llm_settings_rejects_invalid_shared_timeout_and_retries(monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY", "test-key")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "0")
+
+    with pytest.raises(ValueError, match="timeout"):
+        loadLlmSettings()
+
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "60")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "-1")
+
+    with pytest.raises(ValueError, match="maxRetries"):
+        loadLlmSettings()
+
+
 @pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
 def test_load_openai_client_settings_rejects_invalid_timeout(monkeypatch, timeout):
     monkeypatch.setenv("GATEWAY_KEY", "test-key")

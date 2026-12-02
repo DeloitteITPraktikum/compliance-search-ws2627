@@ -137,7 +137,7 @@ def loadOpenAIClientSettings(
     """Resolve OpenAI SDK settings, preferring explicit overrides.
 
     The API key and defaults are read from ``GATEWAY_KEY``, ``GATEWAY_URL``,
-    ``LLM_TIMEOUT_SECONDS`` and ``OPENAI_MAX_RETRIES``. Explicit arguments
+    ``LLM_TIMEOUT_SECONDS`` and ``LLM_MAX_RETRIES``. Explicit arguments
     override their corresponding environment values. Timeout must be finite
     and greater than zero, and retries must be non-negative.
 
@@ -169,7 +169,7 @@ def loadOpenAIClientSettings(
     if not math.isfinite(timeoutSeconds) or timeoutSeconds <= 0:
         raise ValueError("timeout must be a finite number greater than zero.")
     retries = (
-        int(os.environ.get("OPENAI_MAX_RETRIES", str(DEFAULT_MAX_RETRIES)))
+        int(os.environ.get("LLM_MAX_RETRIES", str(DEFAULT_MAX_RETRIES)))
         if maxRetries is None
         else maxRetries
     )
@@ -187,11 +187,11 @@ def loadOpenAIClientSettings(
 def loadLlmSettings() -> LlmSettings:
     """Load chat-completion settings from the current environment.
 
-    Reads ``GATEWAY_KEY``, ``GATEWAY_URL``, ``LLM_MODEL``,
-    ``LLM_REASONING_EFFORT``, ``LLM_TIMEOUT_SECONDS`` and ``LLM_MAX_RETRIES``.
-    Missing optional values use the module defaults. Unlike
-    :func:`loadOpenAIClientSettings`, this loader does not validate that the
-    timeout is positive or the retry count is non-negative.
+    Reads the shared key, URL, timeout and retry count through
+    :func:`loadOpenAIClientSettings`, then adds ``LLM_MODEL`` and
+    ``LLM_REASONING_EFFORT``. Missing optional values use the module defaults.
+    Timeout and retry values receive the same validation as the SDK client
+    settings.
 
     Returns:
         Immutable chat settings with the credential hidden from repr.
@@ -201,22 +201,18 @@ def loadLlmSettings() -> LlmSettings:
         ValueError: If the timeout or retry environment value cannot be
             converted to a number.
     """
-    apiKey = os.environ.get("GATEWAY_KEY")
-    if not apiKey:
-        raise RuntimeError("GATEWAY_KEY is missing! Set it in setup/.env.")
+    clientSettings = loadOpenAIClientSettings()
 
     return LlmSettings(
-        apiKey=apiKey,
-        baseUrl=os.environ.get("GATEWAY_URL", DEFAULT_GATEWAY_URL),
+        apiKey=clientSettings.apiKey,
+        baseUrl=clientSettings.baseUrl,
         model=os.environ.get("LLM_MODEL", DEFAULT_LLM_MODEL),
         reasoningEffort=os.environ.get(
             "LLM_REASONING_EFFORT",
             DEFAULT_LLM_REASONING_EFFORT,
         ),
-        timeoutSeconds=float(
-            os.environ.get("LLM_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS))
-        ),
-        maxRetries=int(os.environ.get("LLM_MAX_RETRIES", str(DEFAULT_MAX_RETRIES))),
+        timeoutSeconds=clientSettings.timeoutSeconds,
+        maxRetries=clientSettings.maxRetries,
     )
 
 
