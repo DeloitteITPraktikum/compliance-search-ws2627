@@ -16,7 +16,6 @@ Needs SUPABASE_URL and SUPABASE_API_KEY.
 """
 import hashlib
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -25,6 +24,7 @@ import requests
 
 from compliance_search.clients.database_api import downloadPdf, searchTableRows
 from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.clients_config import loadDatabaseApiSettings
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 ACTIVE_PDF_FOLDER = REPOSITORY_ROOT / "data" / "pdfs" / "active"
@@ -132,8 +132,9 @@ def downloadDocuments(session: requests.Session, supabaseUrl: str) -> dict[str, 
 
 
 def main() -> int:
-    supabaseUrl = os.environ.get("SUPABASE_URL")
-    supabaseKey = os.environ.get("SUPABASE_API_KEY")
+    settings = loadDatabaseApiSettings()
+    supabaseUrl = settings.supabaseUrl
+    supabaseKey = settings.supabaseApiKey
     if not supabaseUrl or not supabaseKey:
         print("SUPABASE_URL or SUPABASE_API_KEY is missing. Add both to setup/.env.")
         return 1

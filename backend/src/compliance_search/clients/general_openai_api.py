@@ -58,9 +58,8 @@ def createOpenAIClient(
         "base_url": settings.baseUrl,
         "api_key": settings.apiKey,
         "max_retries": settings.maxRetries,
+        "timeout": settings.timeoutSeconds,
     }
-    if settings.timeoutSeconds is not None:
-        return OpenAI(**clientOptions, timeout=settings.timeoutSeconds)
     return OpenAI(**clientOptions)
 
 

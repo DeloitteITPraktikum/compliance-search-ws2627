@@ -7,10 +7,62 @@ from compliance_search.clients.clients_config import (
     DEFAULT_EMBEDDING_BATCH_SIZE,
     DEFAULT_EMBEDDING_DIMENSIONS,
     DEFAULT_EMBEDDING_MODEL,
+    DEFAULT_DATABASE_API_URL,
+    DEFAULT_DOCUMENT_API_URL,
+    loadDatabaseApiSettings,
+    loadDocumentApiSettings,
     loadEmbeddingSettings,
     loadLlmSettings,
     loadOpenAIClientSettings,
 )
+
+
+def test_load_document_api_settings_uses_default_url_and_reads_key(monkeypatch):
+    monkeypatch.delenv("DOCS_URL", raising=False)
+    monkeypatch.setenv("GATEWAY_KEY", "gateway-secret")
+    settings = loadDocumentApiSettings()
+
+    assert settings.docsUrl == DEFAULT_DOCUMENT_API_URL
+    assert settings.gatewayKey == "gateway-secret"
+    assert "gateway-secret" not in repr(settings)
+
+
+def test_load_document_api_settings_reads_url_override(monkeypatch):
+    monkeypatch.setenv("DOCS_URL", "https://documents.example.test")
+    settings = loadDocumentApiSettings()
+
+    assert settings.docsUrl == "https://documents.example.test"
+
+
+def test_load_database_api_settings_uses_default_url_and_reads_key(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.setenv("SUPABASE_API_KEY", "database-secret")
+
+    settings = loadDatabaseApiSettings()
+
+    assert settings.supabaseUrl == DEFAULT_DATABASE_API_URL
+    assert settings.supabaseApiKey == "database-secret"
+    assert "database-secret" not in repr(settings)
+
+
+def test_load_database_api_settings_reads_url_override(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://database.example.test")
+    monkeypatch.delenv("SUPABASE_API_KEY", raising=False)
+
+    settings = loadDatabaseApiSettings()
+
+    assert settings.supabaseUrl == "https://database.example.test"
+    assert settings.supabaseApiKey is None
+
+
+def test_load_database_api_settings_uses_default_url_without_api_key(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_API_KEY", raising=False)
+
+    settings = loadDatabaseApiSettings()
+
+    assert settings.supabaseUrl == DEFAULT_DATABASE_API_URL
+    assert settings.supabaseApiKey is None
 
 
 def test_load_llm_settings_reads_environment(monkeypatch):

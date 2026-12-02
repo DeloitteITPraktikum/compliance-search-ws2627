@@ -32,7 +32,6 @@ Each row is upserted on ``chunk_id`` with insertTableRow from database_api.py.
 Embeddings are created in batches of 100 chunks per gateway call.
 """
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -43,6 +42,7 @@ from compliance_search.clients.database_api import deleteTableRow, insertTableRo
 from compliance_search.clients.embedding_api import createEmbeddings
 from compliance_search.clients.general_openai_api import createOpenAIClient
 from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.processing.chunks import Chunk
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
@@ -283,8 +283,9 @@ def updateAllChunks(
 
 
 def main() -> int:
-    supabaseUrl = os.environ.get("SUPABASE_URL")
-    supabaseKey = os.environ.get("SUPABASE_API_KEY")
+    settings = loadDatabaseApiSettings()
+    supabaseUrl = settings.supabaseUrl
+    supabaseKey = settings.supabaseApiKey
     if not supabaseUrl or not supabaseKey:
         print("SUPABASE_URL or SUPABASE_API_KEY is missing. Add both to setup/.env.")
         return 1

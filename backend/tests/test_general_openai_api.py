@@ -25,6 +25,28 @@ def test_create_openai_client_uses_gateway_defaults(monkeypatch):
         client.close()
 
 
+def test_create_openai_client_uses_shared_timeout_default(monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY", "test-key")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "45")
+
+    client = createOpenAIClient()
+    try:
+        assert client.timeout == 45
+    finally:
+        client.close()
+
+
+def test_create_openai_client_uses_default_timeout_when_not_configured(monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY", "test-key")
+    monkeypatch.delenv("LLM_TIMEOUT_SECONDS", raising=False)
+
+    client = createOpenAIClient()
+    try:
+        assert client.timeout == 60
+    finally:
+        client.close()
+
+
 def test_run_openai_request_translates_sdk_timeout(monkeypatch):
     client = OpenAI(
         api_key="test-key",

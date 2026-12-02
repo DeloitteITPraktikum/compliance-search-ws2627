@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 from datetime import datetime, timezone
 from typing import Any
 
@@ -15,12 +14,12 @@ from compliance_search.clients.database_api import (
 )
 from compliance_search.clients.document_api import downloadDocuments, listDocuments
 from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.clients_config import (
+    loadDatabaseApiSettings,
+    loadDocumentApiSettings,
+)
 from compliance_search.index.update_chunks import updateChunks
 
-DOCS_URL = os.environ.get("DOCS_URL")
-GATEWAY_KEY = os.environ.get("GATEWAY_KEY")
-SUPABASE_URL = os.environ.get("SUPABASE_URL")
-SUPABASE_API_KEY = os.environ.get("SUPABASE_API_KEY")
 DOCUMENTS_TABLE = "documents"
 
 
@@ -127,25 +126,27 @@ def syncDocuments(
 
 
 def main() -> None:
-    if not DOCS_URL:
-        raise RuntimeError("DOCS_URL fehlt!")
-    if not GATEWAY_KEY:
+    documentSettings = loadDocumentApiSettings()
+    databaseSettings = loadDatabaseApiSettings()
+    if not documentSettings.gatewayKey:
         raise RuntimeError("GATEWAY_KEY fehlt!")
-    if not SUPABASE_URL:
-        raise RuntimeError("SUPABASE_URL fehlt!")
-    if not SUPABASE_API_KEY:
+    if not databaseSettings.supabaseApiKey:
         raise RuntimeError("SUPABASE_API_KEY fehlt!")
 
     syncReport = syncDocuments(
-        DOCS_URL,
-        GATEWAY_KEY,
-        SUPABASE_URL,
-        SUPABASE_API_KEY,
+        documentSettings.docsUrl,
+        documentSettings.gatewayKey,
+        databaseSettings.supabaseUrl,
+        databaseSettings.supabaseApiKey,
     )
     print(json.dumps(syncReport, indent=2, ensure_ascii=False))
         
     # Bring the chunks in line with the synchronized documents (DEL-102).
-    updateChunks(SUPABASE_URL, SUPABASE_API_KEY, GATEWAY_KEY)
+    updateChunks(
+        databaseSettings.supabaseUrl,
+        databaseSettings.supabaseApiKey,
+        documentSettings.gatewayKey,
+    )
         
 
 
