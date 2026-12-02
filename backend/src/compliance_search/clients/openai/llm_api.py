@@ -5,7 +5,7 @@ import time
 
 from openai import OpenAI
 
-from compliance_search.clients.general_openai_api import (
+from compliance_search.clients.openai.general_openai_api import (
     OpenAIClientError,
     OpenAIResponseError,
     runOpenAIRequest,

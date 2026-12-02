@@ -4,7 +4,7 @@ from typing import Any
 
 import requests
 
-from compliance_search.clients.general_REST_api import sendApiRequest
+from compliance_search.clients.rest.general_rest_api import sendApiRequest
 
 
 def healthCheck(session: requests.Session, docsUrl: str) -> bool:

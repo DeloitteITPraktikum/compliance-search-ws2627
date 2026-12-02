@@ -22,8 +22,8 @@ from typing import Any
 
 import requests
 
-from compliance_search.clients.database_api import downloadPdf, searchTableRows
-from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.rest.database_api import downloadPdf, searchTableRows
+from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]

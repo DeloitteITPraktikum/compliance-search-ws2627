@@ -2,8 +2,8 @@
 
 from compliance_search.models import AskResponse, Citation, RetrievedPassage
 from compliance_search.question.question_retrieval import retrieve_question
-from compliance_search.clients.embedding_api import createEmbedding
-from compliance_search.clients.general_openai_api import createOpenAIClient
+from compliance_search.clients.openai.embedding_api import createEmbedding
+from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 
 
 def answer_question(question: str) -> AskResponse:

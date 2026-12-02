@@ -5,15 +5,15 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from compliance_search.clients.database_api import (
+from compliance_search.clients.rest.database_api import (
     deletePdf,
     getTableField,
     insertTableRow,
     pdfExists,
     uploadPdf,
 )
-from compliance_search.clients.document_api import downloadDocuments, listDocuments
-from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.rest.document_api import downloadDocuments, listDocuments
+from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import (
     loadDatabaseApiSettings,
     loadDocumentApiSettings,

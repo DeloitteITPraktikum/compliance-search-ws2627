@@ -16,8 +16,8 @@ import json
 import sys
 from typing import Any
 
-from compliance_search.clients.general_REST_api import startSession
-from compliance_search.clients.general_openai_api import createOpenAIClient
+from compliance_search.clients.rest.general_rest_api import startSession
+from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.index.download_documents import downloadDocuments
 from compliance_search.index.store_chunks import readChunks, updateAllChunks

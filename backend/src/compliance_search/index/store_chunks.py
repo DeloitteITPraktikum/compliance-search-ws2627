@@ -38,10 +38,10 @@ from typing import Any
 
 import requests
 
-from compliance_search.clients.database_api import deleteTableRow, insertTableRow, searchTableRows
-from compliance_search.clients.embedding_api import createEmbeddings
-from compliance_search.clients.general_openai_api import createOpenAIClient
-from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.rest.database_api import deleteTableRow, insertTableRow, searchTableRows
+from compliance_search.clients.openai.embedding_api import createEmbeddings
+from compliance_search.clients.openai.general_openai_api import createOpenAIClient
+from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.processing.chunks import Chunk
 

@@ -4,8 +4,8 @@ import openai
 import pytest
 from openai import OpenAI
 
-from compliance_search.clients.embedding_api import createEmbedding
-from compliance_search.clients.general_openai_api import (
+from compliance_search.clients.openai.embedding_api import createEmbedding
+from compliance_search.clients.openai.general_openai_api import (
     OpenAITimeoutError,
     createOpenAIClient,
     runOpenAIRequest,

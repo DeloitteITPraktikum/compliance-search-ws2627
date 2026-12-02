@@ -4,11 +4,11 @@ from pathlib import Path
 from typing import Any
 import json
 
-from compliance_search.clients.document_api import (
+from compliance_search.clients.rest.document_api import (
     downloadDocuments,
     listDocuments,
 )
-from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.rest.general_rest_api import startSession
 
 # Environment variables
 

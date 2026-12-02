@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from compliance_search.clients.embedding_api import createEmbeddings
+from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.clients_config import (
     DEFAULT_EMBEDDING_BATCH_SIZE,
     DEFAULT_EMBEDDING_DIMENSIONS,

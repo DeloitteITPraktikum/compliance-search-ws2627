@@ -3,8 +3,8 @@ from unittest.mock import Mock
 import pytest
 import requests
 
-import compliance_search.clients.general_REST_api as restApi
-from compliance_search.clients.general_REST_api import (
+import compliance_search.clients.rest.general_rest_api as restApi
+from compliance_search.clients.rest.general_rest_api import (
     RestApiConfigError,
     RestApiConnectionError,
     RestApiHTTPError,
@@ -67,7 +67,7 @@ def test_send_api_request_translates_http_errors(statusCode, errorType):
 
 
 def test_send_api_request_translates_rate_limit_after_retries(monkeypatch):
-    monkeypatch.setattr("compliance_search.clients.general_REST_api.time.sleep", Mock())
+    monkeypatch.setattr("compliance_search.clients.rest.general_rest_api.time.sleep", Mock())
     session = Mock()
     session.request.return_value = _response(429)
 
