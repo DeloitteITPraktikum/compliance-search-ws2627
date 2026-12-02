@@ -2,10 +2,8 @@
 
 from compliance_search.models import AskResponse, Citation, RetrievedPassage
 from compliance_search.question.question_retrieval import retrieve_question
-from compliance_search.clients.embedding_api import (
-    createEmbedding,
-    startEmbeddingClient,
-)
+from compliance_search.clients.embedding_api import createEmbedding
+from compliance_search.clients.general_openai_api import createOpenAIClient
 
 
 def answer_question(question: str) -> AskResponse:
@@ -14,7 +12,7 @@ def answer_question(question: str) -> AskResponse:
     The question is supplied by the caller so this function can be used by both
     the API and the terminal interface.
     """
-    client = startEmbeddingClient()
+    client = createOpenAIClient()
     vector = createEmbedding(client, question)
 
     return AskResponse(

@@ -40,7 +40,8 @@ from typing import Any
 import requests
 
 from compliance_search.clients.database_api import deleteTableRow, insertTableRow, searchTableRows
-from compliance_search.clients.embedding_api import createEmbeddings, startEmbeddingClient
+from compliance_search.clients.embedding_api import createEmbeddings
+from compliance_search.clients.general_openai_api import createOpenAIClient
 from compliance_search.clients.general_REST_api import startSession
 from compliance_search.processing.chunks import Chunk
 
@@ -292,7 +293,7 @@ def main() -> int:
     print(f"Read {len(chunks)} chunks from {CHUNKS_FOLDER.relative_to(REPOSITORY_ROOT)}")
 
     session = startSession(supabaseKey, headers={"apikey": supabaseKey})
-    report = updateAllChunks(session, supabaseUrl, startEmbeddingClient(), chunks)
+    report = updateAllChunks(session, supabaseUrl, createOpenAIClient(), chunks)
     print(json.dumps(report, indent=2))
     return 1 if report["documents_failed"] else 0
 

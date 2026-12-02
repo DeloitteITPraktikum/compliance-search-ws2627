@@ -17,8 +17,8 @@ import os
 import sys
 from typing import Any
 
-from compliance_search.clients.embedding_api import startEmbeddingClient
 from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.general_openai_api import createOpenAIClient
 from compliance_search.index.download_documents import downloadDocuments
 from compliance_search.index.store_chunks import readChunks, updateAllChunks
 from compliance_search.processing.chunking import main as chunking
@@ -46,7 +46,12 @@ def updateChunks(supabaseUrl: str, supabaseApiKey: str, gatewayKey: str | None =
     downloadReport = downloadDocuments(session, supabaseUrl)
     parsing.main()
     chunking.main()
-    chunkReport = updateAllChunks(session, supabaseUrl, startEmbeddingClient(gatewayKey), readChunks())
+    chunkReport = updateAllChunks(
+        session,
+        supabaseUrl,
+        createOpenAIClient(apiKey=gatewayKey),
+        readChunks(),
+    )
 
     report = {"download": downloadReport, "chunks": chunkReport}
     print(json.dumps(report, indent=2))

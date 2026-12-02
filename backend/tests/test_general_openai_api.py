@@ -1,0 +1,61 @@
+from unittest.mock import Mock
+
+import openai
+import pytest
+from openai import OpenAI
+
+from compliance_search.clients.embedding_api import createEmbedding
+from compliance_search.clients.general_openai_api import (
+    OpenAITimeoutError,
+    createOpenAIClient,
+    runOpenAIRequest,
+)
+
+
+def test_create_openai_client_uses_gateway_defaults(monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY", "test-key")
+    monkeypatch.setenv("GATEWAY_URL", "https://gateway.example.test/v1")
+
+    client = createOpenAIClient(timeout=12, maxRetries=3)
+    try:
+        assert str(client.base_url) == "https://gateway.example.test/v1/"
+        assert client.timeout == 12
+        assert client.max_retries == 3
+    finally:
+        client.close()
+
+
+def test_run_openai_request_translates_sdk_timeout(monkeypatch):
+    client = OpenAI(
+        api_key="test-key",
+        base_url="https://gateway.example.test/v1",
+        timeout=15,
+    )
+    monkeypatch.setattr(
+        client.embeddings,
+        "create",
+        Mock(side_effect=openai.APITimeoutError(request=Mock())),
+    )
+    try:
+        with pytest.raises(OpenAITimeoutError):
+            runOpenAIRequest(
+                client,
+                "test-model",
+                lambda: client.embeddings.create(model="test-model", input=["test"]),
+            )
+    finally:
+        client.close()
+
+
+def test_embedding_request_uses_general_openai_error_handling(monkeypatch):
+    client = OpenAI(api_key="test-key", timeout=15)
+    monkeypatch.setattr(
+        client.embeddings,
+        "create",
+        Mock(side_effect=openai.APITimeoutError(request=Mock())),
+    )
+    try:
+        with pytest.raises(OpenAITimeoutError):
+            createEmbedding(client, "test")
+    finally:
+        client.close()

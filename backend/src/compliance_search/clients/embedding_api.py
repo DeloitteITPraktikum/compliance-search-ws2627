@@ -1,88 +1,81 @@
-import os
-import math
-from collections.abc import Iterable, Sequence
-from typing import Any
+from collections.abc import Iterable
 
 from openai import OpenAI
+from openai.types import Embedding
 
-# Constants for the embedding API client.
-MODEL_NAME = "qwen3-embedding"
-GATEWAY_URL = "https://tud-llm.pgoell.com/v1"
-MAX_TEXTS_PER_REQUEST = 150
-DIMENSIONS = 1024
+from compliance_search.clients.general_openai_api import (
+    OpenAIClientError,
+    runOpenAIRequest,
+)
+from compliance_search.clients.clients_config import loadEmbeddingSettings
 
-# Start an OpenAI-compatible client for the embedding gateway.
-def startEmbeddingClient(
-    apiKey: str | None = None,
-    baseUrl: str | None = None,
-    maxRetries: int = 2,
-) -> OpenAI:
-    """Create an OpenAI-compatible client for the model gateway.
 
-    Args:
-        apiKey: Gateway key sent as the Bearer token. If omitted, the
-            ``GATEWAY_KEY`` environment variable is used.
-        baseUrl: Base URL of the OpenAI-compatible gateway. If omitted,
-            ``https://tud-llm.pgoell.com/v1`` is used.
-        maxRetries: Number of retries the OpenAI SDK may perform for
-            retryable HTTP and network failures.
+def _orderedEmbeddings(
+    data: list[Embedding],
+    expectedCount: int,
+) -> list[list[float]]:
+    if len(data) != expectedCount:
+        raise RuntimeError(
+            f"The embedding API returned {len(data)} vectors "
+            f"for {expectedCount} input texts."
+        )
 
-    Returns:
-        A configured ``OpenAI`` client with the embedding gateway URL.
+    indexes = [item.index for item in data]
+    if (
+        any(not isinstance(index, int) or isinstance(index, bool) for index in indexes)
+        or sorted(indexes) != list(range(expectedCount))
+    ):
+        raise RuntimeError(
+            "The embedding API returned missing, duplicate, or invalid vector indexes."
+        )
 
-    Raises:
-        RuntimeError: If neither ``apiKey`` nor ``GATEWAY_KEY`` is available.
-    """
-    key = apiKey or os.environ.get("GATEWAY_KEY")
-    if not key:
-        raise RuntimeError("GATEWAY_KEY is missing!")
+    return [item.embedding for item in sorted(data, key=lambda item: item.index)]
 
-    return OpenAI(
-        base_url= baseUrl or GATEWAY_URL,
-        api_key=key,
-        max_retries=maxRetries,
-    )
 
-# Create a single embedding vector for one text.
 def createEmbedding(
     client: OpenAI,
     text: str,
 ) -> list[float]:
-    """Create one 1024-dimensional vector for a single text.
+    """Create one vector with the configured dimensions for a single text.
 
     Args:
         client: Configured OpenAI-compatible gateway client.
         text: Text to embed. It must be a non-empty string.
 
     Returns:
-        A list of exactly 1024 floating-point embedding values.
+        A list of floating-point embedding values.
 
     Raises:
         TypeError: If ``text`` is not a string.
         ValueError: If ``text`` is empty or contains only whitespace.
         RuntimeError: If the gateway returns no vector or an invalid size.
+        OpenAIClientError: If the API request fails.
     """
     if not isinstance(text, str):
         raise TypeError("text must be a string.")
     if not text.strip():
         raise ValueError("text must not be empty.")
 
-    result = client.embeddings.create(
-        model=MODEL_NAME,
-        input=[text],
+    settings = loadEmbeddingSettings()
+    result = runOpenAIRequest(
+        client,
+        settings.model,
+        lambda: client.embeddings.create(
+            model=settings.model,
+            input=[text],
+        ),
     )
-    if not result.data:
-        raise RuntimeError("The embedding API returned no vectors.")
+    embeddings = _orderedEmbeddings(result.data, 1)
 
-    embedding = result.data[0].embedding
-    if len(embedding) != DIMENSIONS:
+    embedding = embeddings[0]
+    if len(embedding) != settings.dimensions:
         raise RuntimeError(
-            f"Expected {DIMENSIONS} embedding dimensions, "
+            f"Expected {settings.dimensions} embedding dimensions, "
             f"but received {len(embedding)}."
         )
     return embedding
 
-# Create embedding vectors for multiple texts with batching.
+
 def createEmbeddings(
     client: OpenAI,
     texts: Iterable[str],
@@ -95,13 +88,14 @@ def createEmbeddings(
 
     Returns:
         A list of embedding vectors in input order. Every vector contains
-        exactly 1024 values.
+        the configured number of values.
 
     Raises:
         TypeError: If an input item is not a string.
         ValueError: If an input text is empty or contains only whitespace.
         RuntimeError: If the gateway returns an unexpected vector count or
             a vector with invalid dimensions.
+        OpenAIClientError: If an API request fails.
     """
     textList = list(texts)
     if not textList:
@@ -111,33 +105,31 @@ def createEmbeddings(
     if any(not text.strip() for text in textList):
         raise ValueError("Input texts must not be empty.")
 
+    settings = loadEmbeddingSettings()
     embeddingList: list[list[float]] = []
-    for start in range(0, len(textList), MAX_TEXTS_PER_REQUEST):
-        batch = textList[start:start + MAX_TEXTS_PER_REQUEST]
-        result = client.embeddings.create(
-            model=MODEL_NAME,
-            input=batch,
+    for start in range(0, len(textList), settings.batchSize):
+        batch = textList[start:start + settings.batchSize]
+        result = runOpenAIRequest(
+            client,
+            settings.model,
+            lambda: client.embeddings.create(
+                model=settings.model,
+                input=batch,
+            ),
         )
 
-        if len(result.data) != len(batch):
-            raise RuntimeError(
-                f"The embedding API returned {len(result.data)} vectors "
-                f"for {len(batch)} input texts."
-            )
-
-        batchEmbeddings = [item.embedding for item in result.data]
+        batchEmbeddings = _orderedEmbeddings(result.data, len(batch))
         for embedding in batchEmbeddings:
-            if len(embedding) != DIMENSIONS:
+            if len(embedding) != settings.dimensions:
                 raise RuntimeError(
-                    f"Expected {DIMENSIONS} embedding dimensions, "
+                    f"Expected {settings.dimensions} embedding dimensions, "
                     f"but received {len(embedding)}."
                 )
         embeddingList.extend(batchEmbeddings)
 
     return embeddingList
 
+
 def embeddingDimensions() -> int:
-    """Return the configured qwen3-embedding vector dimension."""
-    return DIMENSIONS
-
-
+    """Return the configured embedding vector dimension."""
+    return loadEmbeddingSettings().dimensions
