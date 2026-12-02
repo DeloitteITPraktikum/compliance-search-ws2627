@@ -13,12 +13,12 @@ Can also be run on its own:
     uv run --env-file setup/.env --project backend python backend/src/compliance_search/index/update_chunks.py
 """
 import json
-import os
 import sys
 from typing import Any
 
-from compliance_search.clients.embedding_api import startEmbeddingClient
-from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.rest.general_rest_api import startSession
+from compliance_search.clients.openai.general_openai_api import createOpenAIClient
+from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.index.download_documents import downloadDocuments
 from compliance_search.index.store_chunks import readChunks, updateAllChunks
 from compliance_search.processing.chunking import main as chunking
@@ -46,7 +46,12 @@ def updateChunks(supabaseUrl: str, supabaseApiKey: str, gatewayKey: str | None =
     downloadReport = downloadDocuments(session, supabaseUrl)
     parsing.main()
     chunking.main()
-    chunkReport = updateAllChunks(session, supabaseUrl, startEmbeddingClient(gatewayKey), readChunks())
+    chunkReport = updateAllChunks(
+        session,
+        supabaseUrl,
+        createOpenAIClient(apiKey=gatewayKey),
+        readChunks(),
+    )
 
     report = {"download": downloadReport, "chunks": chunkReport}
     print(json.dumps(report, indent=2))
@@ -56,8 +61,9 @@ def updateChunks(supabaseUrl: str, supabaseApiKey: str, gatewayKey: str | None =
 
 
 def main() -> int:
-    supabaseUrl = os.environ.get("SUPABASE_URL")
-    supabaseKey = os.environ.get("SUPABASE_API_KEY")
+    settings = loadDatabaseApiSettings()
+    supabaseUrl = settings.supabaseUrl
+    supabaseKey = settings.supabaseApiKey
     if not supabaseUrl or not supabaseKey:
         print("SUPABASE_URL or SUPABASE_API_KEY is missing. Add both to setup/.env.")
         return 1

@@ -6,7 +6,7 @@ from compliance_search.index import update_chunks
 def useFakes(monkeypatch, downloadFailed=0, documentsFailed=0):
     steps = []
     monkeypatch.setattr(update_chunks, "startSession", lambda key, headers=None: "session")
-    monkeypatch.setattr(update_chunks, "startEmbeddingClient", lambda key=None: "client")
+    monkeypatch.setattr(update_chunks, "createOpenAIClient", lambda apiKey=None: "client")
     monkeypatch.setattr(
         update_chunks, "downloadDocuments",
         lambda session, url: steps.append("download") or {"failed": downloadFailed},

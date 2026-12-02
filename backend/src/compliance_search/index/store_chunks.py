@@ -32,16 +32,17 @@ Each row is upserted on ``chunk_id`` with insertTableRow from database_api.py.
 Embeddings are created in batches of 100 chunks per gateway call.
 """
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
 
 import requests
 
-from compliance_search.clients.database_api import deleteTableRow, insertTableRow, searchTableRows
-from compliance_search.clients.embedding_api import createEmbeddings, startEmbeddingClient
-from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.rest.database_api import deleteTableRow, insertTableRow, searchTableRows
+from compliance_search.clients.openai.embedding_api import createEmbeddings
+from compliance_search.clients.openai.general_openai_api import createOpenAIClient
+from compliance_search.clients.rest.general_rest_api import startSession
+from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.processing.chunks import Chunk
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
@@ -282,8 +283,9 @@ def updateAllChunks(
 
 
 def main() -> int:
-    supabaseUrl = os.environ.get("SUPABASE_URL")
-    supabaseKey = os.environ.get("SUPABASE_API_KEY")
+    settings = loadDatabaseApiSettings()
+    supabaseUrl = settings.supabaseUrl
+    supabaseKey = settings.supabaseApiKey
     if not supabaseUrl or not supabaseKey:
         print("SUPABASE_URL or SUPABASE_API_KEY is missing. Add both to setup/.env.")
         return 1
@@ -292,7 +294,7 @@ def main() -> int:
     print(f"Read {len(chunks)} chunks from {CHUNKS_FOLDER.relative_to(REPOSITORY_ROOT)}")
 
     session = startSession(supabaseKey, headers={"apikey": supabaseKey})
-    report = updateAllChunks(session, supabaseUrl, startEmbeddingClient(), chunks)
+    report = updateAllChunks(session, supabaseUrl, createOpenAIClient(), chunks)
     print(json.dumps(report, indent=2))
     return 1 if report["documents_failed"] else 0
 
