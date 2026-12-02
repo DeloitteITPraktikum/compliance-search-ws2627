@@ -47,7 +47,27 @@ def createOpenAIClient(
     timeout: float | None = None,
     maxRetries: int | None = None,
 ) -> OpenAI:
-    """Create an OpenAI-compatible client using configured gateway defaults."""
+    """Create an OpenAI SDK client configured for the model gateway.
+
+    Explicit values override their corresponding environment-backed settings.
+    The returned client is configured with the resolved base URL, API key,
+    timeout and retry count. This function does not make a network request.
+
+    Args:
+        apiKey: Optional credential override; if omitted, the configured
+            ``GATEWAY_KEY`` is used.
+        baseUrl: Optional gateway URL override.
+        timeout: Optional positive timeout override in seconds.
+        maxRetries: Optional non-negative retry-count override.
+
+    Returns:
+        A configured :class:`openai.OpenAI` client.
+
+    Raises:
+        RuntimeError: If no gateway API key is configured.
+        ValueError: If the timeout is invalid, the retry count is negative, or
+            a numeric environment setting cannot be parsed.
+    """
     settings = loadOpenAIClientSettings(
         apiKey=apiKey,
         baseUrl=baseUrl,
@@ -71,7 +91,32 @@ def handleOpenAIError(
     timeoutSeconds: float | None,
     maxRetries: int,
 ) -> NoReturn:
-    """Translate OpenAI SDK errors into stable client-level exceptions."""
+    """Translate known SDK errors into stable client-level exceptions.
+
+    Timeout, connection, rate-limit, budget, authentication/permission and
+    other HTTP status failures are mapped to the corresponding exceptions in
+    this module. The original SDK exception is retained as ``__cause__``.
+    Unrecognized :class:`openai.APIError` instances are re-raised unchanged.
+
+    Args:
+        exc: API error raised by the OpenAI SDK.
+        model: Model identifier associated with the failed request, used in
+            diagnostic logging.
+        baseUrl: Gateway URL associated with the client, used in connection
+            error logging.
+        timeoutSeconds: Configured request timeout, if available.
+        maxRetries: Configured SDK retry count, used in diagnostic logging.
+
+    Raises:
+        OpenAITimeoutError: If the SDK reports a request timeout.
+        OpenAIConnectionError: If the gateway cannot be reached.
+        OpenAIRateLimitError: If the SDK reports a rate-limit failure.
+        OpenAIBudgetExceededError: If the gateway reports a 422 response.
+        OpenAIConfigError: If authentication or permissions are rejected.
+        OpenAIClientError: For other HTTP status errors.
+        openai.APIError: The original error when it does not match a handled
+            SDK error subtype.
+    """
     if isinstance(exc, openai.APITimeoutError):
         logger.error(
             "OpenAI request timeout: model=%s timeout=%s retries=%d",
@@ -125,7 +170,28 @@ def runOpenAIRequest(
     model: str,
     request: Callable[[], ResponseT],
 ) -> ResponseT:
-    """Run an SDK request and translate its errors into client-level errors."""
+    """Execute a deferred SDK request and normalize its API errors.
+
+    The callable is invoked once; retry behavior belongs to the configured
+    OpenAI client. If the SDK raises an :class:`openai.APIError`, its details
+    and the client's timeout, base URL and retry count are passed to
+    :func:`handleOpenAIError`.
+
+    Args:
+        client: Configured SDK client whose settings provide error context.
+        model: Model identifier associated with the request.
+        request: Zero-argument callable that performs the SDK operation.
+
+    Returns:
+        The value returned by ``request``, preserving its type.
+
+    Raises:
+        OpenAIClientError: If a recognized SDK failure is translated to a
+            client-level exception.
+        openai.APIError: If an unrecognized SDK API error is re-raised.
+        Exception: Any non-OpenAI exception raised by ``request`` propagates
+            unchanged.
+    """
     try:
         return request()
     except openai.APIError as exc:

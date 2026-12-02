@@ -60,11 +60,38 @@ def sendApiRequest(
     headers: dict[str, str] | None = None,
     timeout: int = 60,
 ) -> requests.Response:
-    """Send a rate-limited request and translate transport and HTTP errors.
+    """Send an HTTP request with per-host rate limiting and normalized errors.
+
+    The rate limiter permits at most ``MAX_REQUESTS_PER_MINUTE`` attempts per
+    URL host and port in a rolling 60-second window within this
+    Python process. Its lock protects slot reservation only; it is released
+    before sleeping or performing network I/O. HTTP 429 responses are retried
+    up to five times, honoring a numeric ``Retry-After`` value when supplied
+    and otherwise using exponential backoff.
+
+    Mapping-valued ``jsonData`` is copied to a regular dictionary before being
+    passed to ``requests``; supported list values are passed through as-is.
+
+    Args:
+        session: Requests session used to make the HTTP call, including its
+            configured default headers and authentication.
+        method: HTTP method, such as ``"GET"`` or ``"POST"``.
+        url: Absolute endpoint URL; its origin selects the rate-limit bucket.
+        params: Optional query parameters.
+        jsonData: Optional JSON-compatible mapping or supported list payload.
+        data: Optional raw request body.
+        headers: Optional headers for this request, in addition to session
+            defaults.
+        timeout: Per-request timeout in seconds.
+
+    Returns:
+        The successful :class:`requests.Response`.
 
     Raises:
         RestApiTimeoutError: If the request times out.
-        RestApiConnectionError: If the API cannot be reached.
+        RestApiConnectionError: If the API host cannot be reached.
+        RestApiRequestError: If another request-level error occurs before an
+            HTTP response is received.
         RestApiConfigError: If credentials or permissions are rejected.
         RestApiRateLimitError: If the rate limit persists after retries.
         RestApiServerError: If the API returns a server error.
@@ -148,7 +175,24 @@ def startSession(
     *,
     headers: dict[str, str] | None = None,
 ) -> requests.Session:
-    """Create an authenticated HTTP session."""
+    """Create a reusable HTTP session with API authentication headers.
+
+    Caller-supplied headers are added first. The session's Authorization
+    header is then set from ``apiKey``; ``Content-Type`` defaults to JSON but
+    can be overridden through ``headers``.
+
+    Args:
+        apiKey: Non-empty API credential used for Authorization.
+        headers: Optional additional default headers, for example Supabase's
+            ``apikey`` header.
+
+    Returns:
+        A configured :class:`requests.Session`. The caller owns its lifecycle
+        and should close it when no longer needed.
+
+    Raises:
+        RuntimeError: If ``apiKey`` is empty.
+    """
     if not apiKey:
         raise RuntimeError("API key is missing.")
 

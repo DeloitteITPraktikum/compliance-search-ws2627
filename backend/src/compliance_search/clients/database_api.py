@@ -20,23 +20,32 @@ def insertTableRow(
     conflictColumn: str | None = None,
     timeout: int = 30,
 ) -> list[dict[str, Any]]:
-    """Insert one row or upsert it using a unique conflict column.
+    """Insert one row into Supabase, optionally merging on a conflict column.
+
+    The operation requests the inserted row representation. When
+    ``conflictColumn`` is set, PostgREST is asked to merge a row with the same
+    unique-column value rather than returning a conflict.
 
     Args:
         session: Authenticated HTTP session.
+        supabaseUrl: Base URL of the Supabase project.
         table: Name of the target table. Must not be empty or contain
             ``/``, ``?``, or ``#``.
-        row: Column names and values for the row. Must not be empty.
-        conflictColumn: Optional unique column used to update an existing row.
+        row: Column names and values for the row. Must contain at least one
+            entry.
+        conflictColumn: Optional unique column used to find a row to merge. It
+            must be present in ``row``.
         timeout: Request timeout in seconds.
 
     Returns:
-        The inserted or upserted row as a list of dictionaries, or an empty
-        list if the response has no content.
+        Inserted or upserted row representations, or an empty list if the
+        response has no body.
 
     Raises:
         ValueError: If the table, row, or conflict column is invalid.
-        requests.HTTPError: If the Supabase request fails.
+        requests.RequestException: If the request fails or Supabase returns an
+            unsuccessful HTTP status.
+        ValueError: If a non-empty response body is not valid JSON.
     """
     if not table or any(character in table for character in "/?#"):
         raise ValueError("table is invalid.")
@@ -80,16 +89,19 @@ def searchTableRows(
     offset: int | None = None,
     timeout: int = 30,
 ) -> list[dict[str, Any]]:
-    """Search rows by column entries and return matching rows.
+    """Select rows from a Supabase table using PostgREST query parameters.
 
     Filters use Supabase/PostgREST syntax, for example:
     ``{"status": "eq.active", "doc_type": "eq.consolidated"}``.
+    ``columns`` is sent as the ``select`` expression. ``limit`` and ``offset``
+    provide optional pagination; no ordering clause is added.
 
     Args:
         session: Authenticated Supabase session.
+        supabaseUrl: Base URL of the Supabase project.
         table: Name of the source table.
-        filters: PostgREST filter parameters.
-        columns: Comma-separated columns to select.
+        filters: PostgREST filter parameters keyed by column name.
+        columns: Comma-separated PostgREST selection expression.
         limit: Optional maximum number of returned rows.
         offset: Optional number of rows to skip.
         timeout: Request timeout in seconds.
@@ -99,7 +111,9 @@ def searchTableRows(
 
     Raises:
         ValueError: If the table, columns, limit, or offset is invalid.
-        requests.HTTPError: If the search request fails.
+        requests.RequestException: If the request fails or Supabase returns an
+            unsuccessful HTTP status.
+        ValueError: If the response body is not valid JSON.
     """
     if not table or any(character in table for character in "/?#"):
         raise ValueError("table is invalid.")
@@ -138,20 +152,29 @@ def printTable(
     pageSize: int = 1000,
     timeout: int = 30,
 ) -> list[dict[str, Any]]:
-    """Print and return all rows in a table, fetching them in pages.
+    """Fetch all rows in pages, print them as JSON, and return them.
+
+    Requests pages using increasing offsets until a page contains fewer than
+    ``pageSize`` rows. No ordering is specified, so stable row order is not
+    guaranteed by this helper.
 
     Args:
         session: Authenticated Supabase session.
-        table: Name of the table to print.
+        supabaseUrl: Base URL of the Supabase project.
+        table: Name of the table to read.
         pageSize: Number of rows to request per page.
         timeout: Request timeout in seconds.
 
     Returns:
-        All rows returned by the table.
+        All fetched row dictionaries in the order received.
+
+    Side Effects:
+        Writes the complete result as indented JSON to stdout.
 
     Raises:
-        ValueError: If the table name or page size is invalid.
-        requests.HTTPError: If a table request fails.
+        ValueError: If the table name or page size is invalid, or the response
+            body is not valid JSON.
+        requests.RequestException: If any page request fails.
     """
     if pageSize < 1:
         raise ValueError("pageSize must be at least 1.")
@@ -187,21 +210,27 @@ def deleteTableRow(
     *,
     timeout: int = 30,
 ) -> list[dict[str, Any]]:
-    """Delete exactly matching rows identified by a column value.
+    """Delete rows matching an exact PostgREST equality filter.
+
+    The value is sent using PostgREST's ``eq`` filter, and Supabase is asked
+    to return the deleted row representations.
 
     Args:
         session: Authenticated Supabase session.
         table: Name of the source table.
         column: Column used to identify the rows.
+        supabaseUrl: Base URL of the Supabase project.
         value: Exact value expected in the column.
         timeout: Request timeout in seconds.
 
     Returns:
-        The deleted rows returned by Supabase.
+        Deleted row dictionaries, or an empty list if the response has no body.
 
     Raises:
-        ValueError: If the table or column name is invalid.
-        requests.HTTPError: If the delete request fails.
+        ValueError: If the table or column name is invalid, or the response
+            body is not valid JSON.
+        requests.RequestException: If the request fails or Supabase returns an
+            unsuccessful HTTP status.
     """
     if not table or any(character in table for character in "/?#"):
         raise ValueError("table is invalid.")
@@ -232,10 +261,27 @@ def getTableField(
 ) -> Any:
     """Return one field from the uniquely identified row in a Supabase table.
 
+    Requests at most two rows so the helper can distinguish a unique match
+    from a non-unique filter. The identifier filter uses PostgREST ``eq``.
+
+    Args:
+        session: Authenticated HTTP session.
+        supabaseUrl: Base URL of the Supabase project.
+        table: Name of the table to query.
+        rowColumn: Column used to identify the row.
+        rowValue: Value matched against ``rowColumn``.
+        column: Field to select from the matching row.
+        timeout: Request timeout in seconds.
+
+    Returns:
+        The selected field value, with a type determined by the returned JSON.
+
     Raises:
         LookupError: If no matching row exists.
         ValueError: If multiple rows match or an identifier is invalid.
-        requests.HTTPError: If the Supabase request fails.
+        requests.RequestException: If the request fails or Supabase returns an
+            unsuccessful HTTP status.
+        ValueError: If the response body is not valid JSON.
     """
     for columnName in (rowColumn, column):
         if not columnName or any(character in columnName for character in "/?#,"):
@@ -269,11 +315,16 @@ def updateTableField(
     *,
     timeout: int = 30,
 ) -> list[dict[str, Any]]:
-    """Update one column on rows matching the supplied row identifier.
+    """Set one field on all rows matching the supplied equality filter.
+
+    Sends a PostgREST ``PATCH`` request and asks Supabase to return the updated
+    row representations. Every matching row is updated; uniqueness is the
+    caller's responsibility.
 
     Args:
         session: Authenticated Supabase session.
         table: Name of the target table.
+        supabaseUrl: Base URL of the Supabase project.
         rowColumn: Column used to identify the row.
         rowValue: Exact value expected in the identifying column.
         column: Column to update.
@@ -281,11 +332,13 @@ def updateTableField(
         timeout: Request timeout in seconds.
 
     Returns:
-        The updated rows returned by Supabase.
+        Updated row dictionaries, or an empty list if the response has no body.
 
     Raises:
-        ValueError: If the table or either column name is invalid.
-        requests.HTTPError: If the update request fails.
+        ValueError: If the table or either column name is invalid, or the
+            response body is not valid JSON.
+        requests.RequestException: If the request fails or Supabase returns an
+            unsuccessful HTTP status.
     """
     if not table or any(character in table for character in "/?#"):
         raise ValueError("table is invalid.")
@@ -316,21 +369,31 @@ def uploadPdf(
     bucket: str = "documents",
     timeout: int = 60,
 ) -> dict[str, Any]:
-    """Upload PDF bytes to Supabase Storage and return storage information.
+    """Upload or replace a document object in Supabase Storage.
+
+    The storage path is ``{documentId}.pdf``. The request uses PDF content
+    type and enables upsert. A SHA-256 digest and byte count are computed
+    locally and added to dictionary responses; the bytes are not validated as
+    a PDF.
 
     Args:
         session: Authenticated Supabase session.
+        supabaseUrl: Base URL of the Supabase project.
         pdfBytes: Non-empty PDF file content.
         documentId: Document identifier used as the storage filename.
         bucket: Supabase Storage bucket name.
         timeout: Request timeout in seconds.
 
     Returns:
-        Storage response data enriched with bucket, path, SHA-256, and size.
+        Decoded Storage response data. Dictionary responses are enriched with
+        bucket, path, SHA-256, and size; an empty dictionary is returned when
+        the response has no body.
 
     Raises:
         ValueError: If the document ID or PDF bytes are invalid.
-        requests.HTTPError: If the upload request fails.
+        requests.RequestException: If the request fails or Supabase returns an
+            unsuccessful HTTP status.
+        ValueError: If a non-empty response body is not valid JSON.
     """
     if not documentId or "/" in documentId or "\\" in documentId:
         raise ValueError("documentId is invalid.")
@@ -371,10 +434,14 @@ def downloadPdf(
     bucket: str = "documents",
     timeout: int = 60,
 ) -> bytes:
-    """Download a PDF by document ID and return its bytes.
+    """Download the Storage object for a document identifier.
+
+    The requested object path is ``{documentId}.pdf`` in the selected bucket.
+    The returned content is not parsed or verified as a PDF.
 
     Args:
         session: Authenticated Supabase session.
+        supabaseUrl: Base URL of the Supabase project.
         documentId: Document identifier used as the storage filename.
         bucket: Supabase Storage bucket name.
         timeout: Request timeout in seconds.
@@ -384,7 +451,8 @@ def downloadPdf(
 
     Raises:
         ValueError: If the document ID is invalid.
-        requests.HTTPError: If the download request fails.
+        requests.RequestException: If the request fails or Supabase returns an
+            unsuccessful HTTP status.
     """
     if not documentId or "/" in documentId or "\\" in documentId:
         raise ValueError("documentId is invalid.")
@@ -408,7 +476,20 @@ def pdfExists(
     bucket: str = "documents",
     timeout: int = 60,
 ) -> bool:
-    """Return whether the PDF for a document exists in Supabase Storage.
+    """Check object availability with a Storage ``HEAD`` request.
+
+    HTTP 400 and 404 responses are interpreted as absence. Other successful
+    responses mean the object exists; other failures propagate to the caller.
+
+    Args:
+        session: Authenticated Supabase session.
+        supabaseUrl: Base URL of the Supabase project.
+        documentId: Document identifier used to form the storage object path.
+        bucket: Supabase Storage bucket name.
+        timeout: Request timeout in seconds.
+
+    Returns:
+        ``True`` if the request succeeds, or ``False`` for HTTP 400/404.
 
     Raises:
         ValueError: If the document ID is invalid.
@@ -441,20 +522,27 @@ def deletePdf(
     bucket: str = "documents",
     timeout: int = 60,
 ) -> list[dict[str, Any]]:
-    """Delete a document PDF from Supabase Storage.
+    """Delete a document object from a Supabase Storage bucket.
+
+    The request sends ``{documentId}.pdf`` in the Storage API's ``prefixes``
+    list for the selected bucket.
 
     Args:
         session: Authenticated Supabase session.
+        supabaseUrl: Base URL of the Supabase project.
         documentId: Document identifier used as the storage filename.
         bucket: Supabase Storage bucket name.
         timeout: Request timeout in seconds.
 
     Returns:
-        The Storage API deletion result, or an empty list.
+        The decoded Storage result list, or an empty list if there is no body
+        or the JSON body is not a list.
 
     Raises:
         ValueError: If the document ID is invalid.
-        requests.HTTPError: If the delete request fails.
+        requests.RequestException: If the request fails or Supabase returns an
+            unsuccessful HTTP status.
+        ValueError: If a non-empty response body is not valid JSON.
     """
     if not documentId or "/" in documentId or "\\" in documentId:
         raise ValueError("documentId is invalid.")

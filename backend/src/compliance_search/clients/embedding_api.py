@@ -14,6 +14,23 @@ def _orderedEmbeddings(
     data: list[Embedding],
     expectedCount: int,
 ) -> list[list[float]]:
+    """Validate embedding response cardinality and restore input order.
+
+    The embeddings endpoint may return items in an order different from the
+    inputs. Their ``index`` values are checked to be exactly the integers from
+    zero through ``expectedCount - 1`` before sorting.
+
+    Args:
+        data: Embedding objects returned by the API.
+        expectedCount: Number of input texts in the corresponding request.
+
+    Returns:
+        The embedding vectors ordered by their input indexes.
+
+    Raises:
+        RuntimeError: If the response contains the wrong number of vectors or
+            missing, duplicate, non-integer, or out-of-range indexes.
+    """
     if len(data) != expectedCount:
         raise RuntimeError(
             f"The embedding API returned {len(data)} vectors "
@@ -36,7 +53,11 @@ def createEmbedding(
     client: OpenAI,
     text: str,
 ) -> list[float]:
-    """Create one vector with the configured dimensions for a single text.
+    """Create one embedding vector for a non-empty text.
+
+    The configured model is loaded from the environment, and the request is
+    sent through :func:`runOpenAIRequest` for consistent API error handling.
+    The returned vector's length must match the configured dimensions.
 
     Args:
         client: Configured OpenAI-compatible gateway client.
@@ -48,7 +69,10 @@ def createEmbedding(
     Raises:
         TypeError: If ``text`` is not a string.
         ValueError: If ``text`` is empty or contains only whitespace.
-        RuntimeError: If the gateway returns no vector or an invalid size.
+        RuntimeError: If the gateway returns no vector, invalid indexes, or a
+            vector with a different number of dimensions than configured.
+        ValueError: If an environment variable for embedding settings cannot
+            be parsed as an integer.
         OpenAIClientError: If the API request fails.
     """
     if not isinstance(text, str):
@@ -80,7 +104,12 @@ def createEmbeddings(
     client: OpenAI,
     texts: Iterable[str],
 ) -> list[list[float]]:
-    """Create vectors for multiple texts with gateway-compatible batching.
+    """Create embedding vectors for multiple texts in configured-size batches.
+
+    The iterable is materialized once so it can be validated and split into
+    requests. Empty input returns immediately without loading settings or
+    contacting the API. Each response is reordered using its item indexes,
+    then appended in the same order as the input texts.
 
     Args:
         client: Configured OpenAI-compatible gateway client.
@@ -93,8 +122,10 @@ def createEmbeddings(
     Raises:
         TypeError: If an input item is not a string.
         ValueError: If an input text is empty or contains only whitespace.
-        RuntimeError: If the gateway returns an unexpected vector count or
-            a vector with invalid dimensions.
+        RuntimeError: If the gateway returns an unexpected vector count,
+            invalid indexes, or a vector with invalid dimensions.
+        ValueError: If an environment variable for embedding settings cannot
+            be parsed as an integer.
         OpenAIClientError: If an API request fails.
     """
     textList = list(texts)
@@ -131,5 +162,15 @@ def createEmbeddings(
 
 
 def embeddingDimensions() -> int:
-    """Return the configured embedding vector dimension."""
+    """Return the configured number of dimensions per embedding vector.
+
+    The value is read from the current environment-backed embedding settings;
+    no API request is made.
+
+    Returns:
+        The configured embedding dimensions.
+
+    Raises:
+        ValueError: If ``EMBEDDING_DIMENSIONS`` is not a valid integer.
+    """
     return loadEmbeddingSettings().dimensions
