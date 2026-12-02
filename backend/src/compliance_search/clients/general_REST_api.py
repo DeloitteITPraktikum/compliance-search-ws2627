@@ -2,6 +2,7 @@
 
 from collections import deque
 from collections.abc import Mapping
+import logging
 from threading import Lock
 import time
 from typing import Any
@@ -10,8 +11,41 @@ import requests
 
 MAX_REQUESTS_PER_MINUTE = 60
 
+logger = logging.getLogger(__name__)
 requestTimes: deque[float] = deque()
 requestLock = Lock()
+
+
+class RestApiError(Exception):
+    """Base class for errors raised by REST API clients."""
+
+
+class RestApiTimeoutError(requests.Timeout, RestApiError):
+    """The REST API did not respond before the request timeout."""
+
+
+class RestApiConnectionError(requests.ConnectionError, RestApiError):
+    """The REST API could not be reached."""
+
+
+class RestApiRequestError(requests.RequestException, RestApiError):
+    """The REST request failed before receiving an HTTP response."""
+
+
+class RestApiHTTPError(requests.HTTPError, RestApiError):
+    """The REST API returned an unsuccessful HTTP status."""
+
+
+class RestApiRateLimitError(RestApiHTTPError):
+    """The REST API rate limit remained exceeded after retries."""
+
+
+class RestApiConfigError(RestApiHTTPError):
+    """The REST API rejected the request credentials or permissions."""
+
+
+class RestApiServerError(RestApiHTTPError):
+    """The REST API returned a server error."""
 
 
 def sendApiRequest(
@@ -25,7 +59,16 @@ def sendApiRequest(
     headers: dict[str, str] | None = None,
     timeout: int = 60,
 ) -> requests.Response:
-    """Send a rate-limited HTTP request with Retry-After handling."""
+    """Send a rate-limited request and translate transport and HTTP errors.
+
+    Raises:
+        RestApiTimeoutError: If the request times out.
+        RestApiConnectionError: If the API cannot be reached.
+        RestApiConfigError: If credentials or permissions are rejected.
+        RestApiRateLimitError: If the rate limit persists after retries.
+        RestApiServerError: If the API returns a server error.
+        RestApiHTTPError: If the API returns another unsuccessful status.
+    """
     for attempt in range(5):
         with requestLock:
             now = time.monotonic()
@@ -38,18 +81,42 @@ def sendApiRequest(
 
             requestTimes.append(time.monotonic())
 
-        response = session.request(
-            method,
-            url,
-            params=params,
-            json=dict(jsonData) if isinstance(jsonData, Mapping) else jsonData,
-            data=data,
-            headers=headers,
-            timeout=timeout,
-        )
+        try:
+            response = session.request(
+                method,
+                url,
+                params=params,
+                json=dict(jsonData) if isinstance(jsonData, Mapping) else jsonData,
+                data=data,
+                headers=headers,
+                timeout=timeout,
+            )
+        except requests.Timeout as exc:
+            logger.error("REST API request timed out: method=%s timeout=%s", method, timeout)
+            raise RestApiTimeoutError(
+                f"No response from the REST API within {timeout} seconds."
+            ) from exc
+        except requests.ConnectionError as exc:
+            logger.error("REST API is unreachable: method=%s", method)
+            raise RestApiConnectionError("The REST API is unreachable.") from exc
+        except requests.RequestException as exc:
+            logger.error("REST API request failed: method=%s error=%s", method, exc)
+            raise RestApiRequestError("The REST API request failed.") from exc
 
         if response.status_code != 429:
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as exc:
+                statusCode = response.status_code
+                message = f"REST API request failed with HTTP {statusCode}."
+                if statusCode in (401, 403):
+                    logger.error("REST API configuration error (HTTP %d).", statusCode)
+                    raise RestApiConfigError(message, response=response) from exc
+                if statusCode >= 500:
+                    logger.error("REST API server error (HTTP %d).", statusCode)
+                    raise RestApiServerError(message, response=response) from exc
+                logger.error("REST API request error (HTTP %d).", statusCode)
+                raise RestApiHTTPError(message, response=response) from exc
             return response
 
         retryAfter = response.headers.get("Retry-After")
@@ -59,10 +126,15 @@ def sendApiRequest(
             waitSeconds = 2 ** attempt
         time.sleep(max(waitSeconds, 0.1))
 
-    raise requests.HTTPError(
+    error = requests.HTTPError(
         "API request limit persisted after five retries.",
         response=response,
     )
+    logger.warning("REST API rate limit persisted after five retries.")
+    raise RestApiRateLimitError(
+        "Too many requests. Try again in a minute.",
+        response=response,
+    ) from error
 
 
 def startSession(
