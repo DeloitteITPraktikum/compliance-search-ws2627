@@ -1,5 +1,6 @@
 import time
 from pathlib import Path
+from collections.abc import Iterable
 
 from compliance_search.processing.document_types import get_document_type
 from compliance_search.processing.parsing.annex_detection import detect_annexes
@@ -18,6 +19,7 @@ from compliance_search.processing.parsing.run_report import (
 from compliance_search.processing.parsing.section_detection import detect_sections
 from compliance_search.processing.parsing.trim_lines import trim_lines
 from compliance_search.processing.sections import SectionLine
+from compliance_search.models import ParsedDocument, DownloadedDocument
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
 
@@ -48,6 +50,32 @@ def check_lines(lines: list[SectionLine]) -> None:
         raise ValueError(f"sections not found: {', '.join(missing)}")
     if not any(line.article for line in lines):
         raise ValueError("no articles found")
+
+def parseDocument(document: DownloadedDocument) -> ParsedDocument:
+    """Parse a downloaded document completly in memory"""
+    metadata = document.metadata
+    document_type = metadata["doc_type"]
+
+    fragments = parse_pdf(document.pdf_bytes) # extract all text fragments
+    unlabled_lines = build_lines(fragments)
+    trimmed_lines = trim_lines(unlabled_lines) # drop running headers and footers
+
+    labeled_lines = detect_sections(trimmed_lines, document_type=document_type)
+    labeled_lines = detect_annexes(labeled_lines)
+    labeled_lines = detect_articles(labeled_lines)
+    labeled_lines = detect_recitals(labeled_lines)
+    check_lines(labeled_lines)
+
+    return ParsedDocument(metadata=metadata, lines=labeled_lines)
+
+def parseDocuments(documents: Iterable[DownloadedDocument]) -> Iterable[ParsedDocument]:
+    """Parse downloaded documents and yield the parsed results."""
+    for document in documents:
+        try:
+            yield parseDocument(document)
+        except Exception as error:
+            documentId = document.metadata.get("id", "<unknown>")
+            print(f"ERROR: could not parse {documentId}: {error}")
 
 
 def main() -> None:

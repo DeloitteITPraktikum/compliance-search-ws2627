@@ -19,10 +19,11 @@ import json
 import os
 import sys
 from pathlib import Path
+from collections.abc import Iterable
 from typing import Any
-
+from dataclasses import dataclass
 import requests
-
+from compliance_search.models import DownloadedDocument
 from compliance_search.clients.database_api import downloadPdf, searchTableRows
 from compliance_search.clients.general_REST_api import startSession
 
@@ -32,6 +33,12 @@ METADATA_FOLDER = REPOSITORY_ROOT / "data" / "metadata"
 
 DOCUMENTS_TABLE = "documents"
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
+SUPPORTED_DOC_TYPES = frozenset(
+    {
+        "delegated_regulation",
+        "regulation",
+    }
+)
 
 
 def loadActiveDocuments(session: requests.Session, supabaseUrl: str) -> list[dict[str, Any]]:
@@ -146,3 +153,27 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+def downloadDocumentsInMemory(session: requests.Session, supabaseUrl: str) -> Iterable [DownloadedDocument]:
+    """Load all active documents and yield them as in-memory objects.
+
+    Args:
+        session: Authenticated Supabase session.
+        supabaseUrl: Supabase project URL.
+
+    Yields:
+        DownloadedDocument containing metadata and PDF bytes.
+    """
+    
+    activeDocuments = loadActiveDocuments(session, supabaseUrl)
+    
+    for metadata in activeDocuments:
+        documentType = metadata.get("doc_type")
+        if documentType not in SUPPORTED_DOC_TYPES:
+            print(f"WARNING: skipping unsupported document type {documentType} for {metadata['id']}")
+            continue
+        try:
+            pdfBytes = downloadPdf(session, supabaseUrl, metadata["id"])
+            yield DownloadedDocument(metadata=metadata, pdf_bytes=pdfBytes)
+        except Exception as error:
+            print(f"ERROR: could not download {metadata['id']}: {error}")

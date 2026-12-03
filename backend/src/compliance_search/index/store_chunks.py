@@ -31,6 +31,7 @@ not deleted, the error is printed and the next document continues.
 Each row is upserted on ``chunk_id`` with insertTableRow from database_api.py.
 Embeddings are created in batches of 100 chunks per gateway call.
 """
+from collections.abc import Iterable
 import json
 import os
 import sys
@@ -47,7 +48,7 @@ from compliance_search.processing.chunks import Chunk
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 CHUNKS_FOLDER = REPOSITORY_ROOT / "data" / "chunks"
 
-CHUNKS_TABLE = "chunks"
+CHUNKS_TABLE = os.environ.get("chunks_test", "chunks")
 DOCUMENTS_TABLE = "documents"
 ACTIVE = "active"
 BATCH_SIZE = 100  # chunks per embedding call
@@ -204,7 +205,7 @@ def updateDocument(
     return {"stored": len(toStore), "removed": len(stale)}
 
 
-def groupByDocument(chunks: list[Chunk]) -> dict[str, list[Chunk]]:
+def groupByDocument(chunks: Iterable[Chunk]) -> dict[str, list[Chunk]]:
     """Group the chunks by their document_id, keeping their order."""
     grouped: dict[str, list[Chunk]] = {}
     for chunk in chunks:
@@ -216,7 +217,7 @@ def updateAllChunks(
     session: requests.Session,
     supabaseUrl: str,
     embeddingClient: Any,
-    chunks: list[Chunk],
+    chunks: Iterable[Chunk],
 ) -> dict[str, int]:
     """Update the table chunks for all documents.
 

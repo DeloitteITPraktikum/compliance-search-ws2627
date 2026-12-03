@@ -1,6 +1,9 @@
 """Request and response models for POST /ask. The format is fixed by handbook/01-task.md."""
 from typing import Annotated
-
+from dataclasses import dataclass
+from importlib import metadata
+from typing import Any
+from compliance_search.processing.sections import SectionLine
 from pydantic import BaseModel, StringConstraints
 
 # rules that question must be string, >1 char and removes whitespaces
@@ -33,3 +36,20 @@ class AskResponse(BaseModel):
     answer: str
     citations: list[Citation]
     retrieved: list[RetrievedPassage] = []  # the top 10 passages, best first
+
+@dataclass
+class DownloadedDocument:
+    metadata: dict[str, Any]
+    pdf_bytes: bytes
+
+@dataclass
+class DownloadReport:
+    downloaded: list[str]
+    failed: list[str]
+    metadata: list[dict[str, Any]]
+    pdf_bytes: bytes
+
+@dataclass
+class ParsedDocument:
+    lines: list[SectionLine]
+    metadata: dict[str, Any]
