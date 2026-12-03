@@ -1,14 +1,22 @@
 """Download the active documents from Supabase for parsing and chunking (DEL-102).
 
 Since DEL-98 the nightly sync stores the PDFs and their metadata only in
-Supabase (Storage bucket ``documents`` and table ``documents``). The parser and
-the chunking still read local files, so this script writes them first:
+Supabase (Storage bucket ``documents`` and table ``documents``). There are two
+ways to get them back:
 
-    data/pdfs/active/<doc_type>/<id>.pdf   the PDF from Supabase Storage
-    data/metadata/<id>.json                the row from the table documents
+- downloadDocumentsInMemory yields each active document with its PDF bytes and
+  writes nothing to disk. The nightly sync uses it through
+  index/update_chunks_in_memory.py. It skips doc types the parser does not
+  support yet (SUPPORTED_DOC_TYPES).
+- downloadDocuments, also run by this script, writes local files so that
+  parsing/main.py and chunking/main.py can be run by hand, e.g. to inspect
+  their output:
 
-PDFs of documents that are no longer active are removed from
-data/pdfs/active/, so they are not parsed again.
+      data/pdfs/active/<doc_type>/<id>.pdf   the PDF from Supabase Storage
+      data/metadata/<id>.json                the row from the table documents
+
+  PDFs of documents that are no longer active are removed from
+  data/pdfs/active/, so they are not parsed again.
 
     uv run --env-file setup/.env --project backend python backend/src/compliance_search/index/download_documents.py
 
