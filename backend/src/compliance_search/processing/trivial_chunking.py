@@ -1,17 +1,16 @@
 """Trivial chunking: split the text of each PDF into chunks of fixed size with overlap."""
 import json
 import re
-from pathlib import Path
-
 from pypdf import PdfReader
 
-# Folders with the PDFs and their metadata (both saved by the sync)
-PDF_DIR = Path("../data/pdfs/active")
-METADATA_DIR = Path("../data/metadata")
+from compliance_search.local_output import CHUNKS_FOLDER, METADATA_FOLDER, PDF_FOLDER
 
+# Folders with the PDFs and their metadata (both written by index/download_documents.py)
+PDF_DIR = PDF_FOLDER
+METADATA_DIR = METADATA_FOLDER
 
-# Where the chunks are written (data/chunks/ is not in git )
-CHUNKS_DIR = Path("../data/chunks/trivial")
+# Where the chunks are written (out/ is not in git)
+CHUNKS_DIR = CHUNKS_FOLDER / "trivial"
 
 CHUNK_SIZE = 2000  # characters per chunk (about 500 tokens)
 OVERLAP = 200 # characters of overlap between chunks (10 %)

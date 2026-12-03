@@ -20,7 +20,7 @@ def document(documentId, docType="delegated_regulation", content=b"pdf"):
 
 
 def useFakes(monkeypatch, tmp_path, documents, failFor=None):
-    monkeypatch.setattr(download_documents, "ACTIVE_PDF_FOLDER", tmp_path / "pdfs" / "active")
+    monkeypatch.setattr(download_documents, "PDF_FOLDER", tmp_path / "pdfs")
     monkeypatch.setattr(download_documents, "METADATA_FOLDER", tmp_path / "metadata")
     downloads = []
 
@@ -45,8 +45,8 @@ def test_active_documents_are_written_into_their_class_folder_with_metadata(monk
 
     result = download_documents.downloadDocuments(None, URL)
 
-    assert (tmp_path / "pdfs/active/delegated_regulation/32025R0301_EN.pdf").read_bytes() == b"pdf"
-    assert (tmp_path / "pdfs/active/circular/RS-06-2024-BA_DE.pdf").exists()
+    assert (tmp_path / "pdfs/delegated_regulation/32025R0301_EN.pdf").read_bytes() == b"pdf"
+    assert (tmp_path / "pdfs/circular/RS-06-2024-BA_DE.pdf").exists()
     metadata = json.loads((tmp_path / "metadata/32025R0301_EN.json").read_text(encoding="utf-8"))
     assert metadata["doc_type"] == "delegated_regulation"
     assert result["downloaded"] == 2
@@ -54,7 +54,7 @@ def test_active_documents_are_written_into_their_class_folder_with_metadata(monk
 
 def test_unchanged_pdfs_are_not_downloaded_again(monkeypatch, tmp_path):
     downloads = useFakes(monkeypatch, tmp_path, [document("32025R0301_EN")])
-    existing = tmp_path / "pdfs/active/delegated_regulation/32025R0301_EN.pdf"
+    existing = tmp_path / "pdfs/delegated_regulation/32025R0301_EN.pdf"
     existing.parent.mkdir(parents=True)
     existing.write_bytes(b"pdf")
 
@@ -66,7 +66,7 @@ def test_unchanged_pdfs_are_not_downloaded_again(monkeypatch, tmp_path):
 
 def test_pdfs_of_documents_that_are_no_longer_active_are_removed(monkeypatch, tmp_path):
     useFakes(monkeypatch, tmp_path, [document("32025R0301_EN")])
-    old = tmp_path / "pdfs/active/delegated_regulation/OLD_EN.pdf"
+    old = tmp_path / "pdfs/delegated_regulation/OLD_EN.pdf"
     old.parent.mkdir(parents=True)
     old.write_bytes(b"old")
 

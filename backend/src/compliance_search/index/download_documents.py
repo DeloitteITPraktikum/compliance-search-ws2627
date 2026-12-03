@@ -12,11 +12,11 @@ ways to get them back:
   parsing/main.py and chunking/main.py can be run by hand, e.g. to inspect
   their output:
 
-      data/pdfs/active/<doc_type>/<id>.pdf   the PDF from Supabase Storage
-      data/metadata/<id>.json                the row from the table documents
+      out/pdfs/<doc_type>/<id>.pdf   the PDF from Supabase Storage
+      out/metadata/<id>.json         the row from the table documents
 
-  PDFs of documents that are no longer active are removed from
-  data/pdfs/active/, so they are not parsed again.
+  PDFs of documents that are no longer active are removed from out/pdfs/,
+  so they are not parsed again. The folders are set in local_output.py.
 
     uv run --env-file setup/.env --project backend python backend/src/compliance_search/index/download_documents.py
 
@@ -34,10 +34,7 @@ from compliance_search.models import DownloadedDocument
 from compliance_search.clients.rest.database_api import downloadPdf, searchTableRows
 from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
-ACTIVE_PDF_FOLDER = REPOSITORY_ROOT / "data" / "pdfs" / "active"
-METADATA_FOLDER = REPOSITORY_ROOT / "data" / "metadata"
+from compliance_search.local_output import METADATA_FOLDER, PDF_FOLDER
 
 DOCUMENTS_TABLE = "documents"
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
@@ -77,8 +74,8 @@ def loadActiveDocuments(session: requests.Session, supabaseUrl: str) -> list[dic
 
 
 def pdfPath(document: dict[str, Any]) -> Path:
-    """Return where the parser expects the PDF: data/pdfs/active/<doc_type>/<id>.pdf."""
-    return ACTIVE_PDF_FOLDER / document["doc_type"] / f"{document['id']}.pdf"
+    """Return where the parser expects the PDF: out/pdfs/<doc_type>/<id>.pdf."""
+    return PDF_FOLDER / document["doc_type"] / f"{document['id']}.pdf"
 
 
 def isUpToDate(path: Path, sha256: str | None) -> bool:
@@ -89,7 +86,7 @@ def isUpToDate(path: Path, sha256: str | None) -> bool:
 
 
 def removeInactivePdfs(activeIds: set[str]) -> list[str]:
-    """Delete local PDFs in data/pdfs/active/ whose document is no longer active.
+    """Delete local PDFs in out/pdfs/ whose document is no longer active.
 
     Args:
         activeIds: IDs of all active documents.
@@ -98,7 +95,7 @@ def removeInactivePdfs(activeIds: set[str]) -> list[str]:
         The IDs of the removed PDFs.
     """
     removed = []
-    for path in ACTIVE_PDF_FOLDER.rglob("*.pdf"):
+    for path in PDF_FOLDER.rglob("*.pdf"):
         if path.stem not in activeIds:
             path.unlink()
             removed.append(path.stem)

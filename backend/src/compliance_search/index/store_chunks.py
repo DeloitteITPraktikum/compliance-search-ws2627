@@ -4,7 +4,7 @@ The nightly sync (sync/document_sync_db.py) calls updateAllChunks through
 index/update_chunks_in_memory.py: the active PDFs are loaded from Supabase,
 parsed and chunked in memory, and the chunks are passed in directly.
 
-To run it by hand from local files instead, write data/chunks/ first:
+To run it by hand from local files instead, write out/chunks/ first:
 
     uv run --env-file setup/.env --project backend python backend/src/compliance_search/index/download_documents.py
     uv run --project backend python backend/src/compliance_search/processing/parsing/main.py
@@ -50,9 +50,7 @@ from compliance_search.clients.openai.general_openai_api import createOpenAIClie
 from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.processing.chunks import Chunk
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
-CHUNKS_FOLDER = REPOSITORY_ROOT / "data" / "chunks"
+from compliance_search.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
 
 CHUNKS_TABLE = os.environ.get("chunks_test", "chunks")
 DOCUMENTS_TABLE = "documents"
@@ -64,7 +62,7 @@ def readChunks(chunksFolder: Path = CHUNKS_FOLDER) -> list[Chunk]:
     """Read every chunk from the <document_id>Chunks.jsonl files.
 
     Args:
-        chunksFolder: Folder written by the chunking (data/chunks/).
+        chunksFolder: Folder written by the chunking (out/chunks/).
 
     Returns:
         All chunks of all documents.
@@ -128,7 +126,7 @@ def selectChunksToStore(chunks: list[Chunk], stored: dict[str, dict[str, str]]) 
     """Keep only chunks that are new or whose text changed.
 
     Args:
-        chunks: Chunks read from data/chunks/.
+        chunks: Chunks read from out/chunks/.
         stored: Stored chunks from loadStoredChunks.
 
     Returns:
@@ -228,13 +226,13 @@ def updateAllChunks(
     """Update the table chunks for all documents.
 
     1. Delete all chunks of documents that are no longer active.
-    2. Update each active document that has chunks in data/chunks/.
+    2. Update each active document that has chunks in the given chunks.
 
     Args:
         session: Authenticated Supabase session.
         supabaseUrl: Supabase project URL.
         embeddingClient: OpenAI-compatible gateway client.
-        chunks: All chunks read from data/chunks/.
+        chunks: All chunks, from chunkDocuments (nightly) or readChunks (by hand).
 
     Returns:
         Counts of updated, unchanged, removed and failed documents and of
