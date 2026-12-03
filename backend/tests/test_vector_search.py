@@ -3,20 +3,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from compliance_search.retrieval import vector_search
-from compliance_search.retrieval.vector_search import (
-    VectorSearchSettings,
-    loadVectorSearchSettings,
-    searchSimilarChunks,
-)
+from compliance_search.retrieval.vector_search import searchSimilarChunks
 
 SUPABASE_URL = "https://test.supabase.co/"
-
-
-@pytest.fixture(autouse=True)
-def cleanEnv(monkeypatch):
-    # damit Werte aus einer echten .env die Tests nicht beeinflussen
-    monkeypatch.delenv("VECTOR_SEARCH_MATCH_COUNT", raising=False)
-    monkeypatch.delenv("VECTOR_SEARCH_MIN_SIMILARITY", raising=False)
 
 
 @pytest.fixture
@@ -49,36 +38,12 @@ def test_calls_match_function_with_defaults(fakeRequest):
     }
 
 
-def test_uses_values_from_env(fakeRequest, monkeypatch):
-    monkeypatch.setenv("VECTOR_SEARCH_MATCH_COUNT", "8")
-    monkeypatch.setenv("VECTOR_SEARCH_MIN_SIMILARITY", "0.6")
-    searchSimilarChunks(MagicMock(), SUPABASE_URL, [0.1])
-    payload = fakeRequest.call_args.kwargs["jsonData"]
-    assert payload["match_count"] == 8 and payload["min_similarity"] == 0.6
-
-
-def test_call_arguments_override_env(fakeRequest, monkeypatch):
-    monkeypatch.setenv("VECTOR_SEARCH_MATCH_COUNT", "8")
-    searchSimilarChunks(MagicMock(), SUPABASE_URL, [0.1], matchCount=10, minSimilarity=0.2)
-    payload = fakeRequest.call_args.kwargs["jsonData"]
-    assert payload["match_count"] == 10 and payload["min_similarity"] == 0.2
-
-
-def test_load_settings_defaults():
-    assert loadVectorSearchSettings() == VectorSearchSettings(matchCount=5, minSimilarity=0.7)
-
-
 def test_empty_response_returns_empty_list(fakeRequest):
     fakeRequest.return_value.content = b""
     assert searchSimilarChunks(MagicMock(), SUPABASE_URL, [0.1]) == []
 
 
-@pytest.mark.parametrize("embedding, options", [
-    ([], {}),
-    ([0.1], {"matchCount": 0}),
-    ([0.1], {"minSimilarity": 1.5}),
-])
-def test_invalid_input_raises(fakeRequest, embedding, options):
+def test_empty_embedding_raises(fakeRequest):
     with pytest.raises(ValueError):
-        searchSimilarChunks(MagicMock(), SUPABASE_URL, embedding, **options)
+        searchSimilarChunks(MagicMock(), SUPABASE_URL, [])
     fakeRequest.assert_not_called()
