@@ -3,8 +3,8 @@ import json
 import os
 import sys
 
-from compliance_search.clients.embedding_api import startEmbeddingClient
-from compliance_search.clients.general_REST_api import startSession
+from compliance_search.clients.openai.general_openai_api import createOpenAIClient
+from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.index.download_documents import (
     downloadDocumentsInMemory,
 )
@@ -69,9 +69,7 @@ def updateChunksInMemory(
     )
 
     # Create embedding client used for chunk embeddings.
-    embeddingClient = startEmbeddingClient(
-        gatewayKey,
-    )
+    embeddingClient = createOpenAIClient(apiKey=gatewayKey)
 
     # Load active documents and PDF bytes directly from Supabase.
     documents = downloadDocumentsInMemory(

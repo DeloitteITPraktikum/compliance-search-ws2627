@@ -33,6 +33,7 @@ Embeddings are created in batches of 100 chunks per gateway call.
 """
 from collections.abc import Iterable
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
