@@ -1,16 +1,16 @@
-from pathlib import Path
+from io import BytesIO
 from pypdf import PdfReader
 
 from compliance_search.processing.sections import TextFragment
 
 
-def parse_pdf(pdf_path: Path) -> list[TextFragment]:
+def parse_pdf(pdf_bytes: bytes) -> list[TextFragment]:
     """Read a PDF and return its text fragments in pypdf order.
 
     Coordinates are in points, with the origin at the bottom-left
     of the page. Line building happens later in build_lines.
     """
-    reader = PdfReader(pdf_path)
+    reader = PdfReader(BytesIO(pdf_bytes))
     all_fragments = []
     for pagenumber, page in enumerate(reader.pages, start=1):
 

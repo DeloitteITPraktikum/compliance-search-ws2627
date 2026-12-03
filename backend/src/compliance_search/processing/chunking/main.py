@@ -15,7 +15,7 @@ from compliance_search.processing.chunking.group_units import group_units
 from compliance_search.processing.chunks import Chunk
 from compliance_search.processing.parsing.run_report import RunStats, print_failure, print_summary, progress
 from compliance_search.processing.sections import SectionLine
-
+from compliance_search.models import ParsedDocument
 REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
 DATA_FOLDER = REPOSITORY_ROOT / "data"
 PARSED_FOLDER = DATA_FOLDER / "pdfs" / "parsed"
@@ -35,6 +35,33 @@ def save_chunks(document_id: str, chunks: list[Chunk]) -> None:
         for chunk in chunks:
             file.write(chunk.model_dump_json() + "\n")
 
+def chunkDocument(
+    document: ParsedDocument,
+) -> list[Chunk]:
+    """Create chunks for a parsed document."""
+
+    chunks = build_chunks(
+        group_units(document.lines),
+        document.metadata,
+    )
+
+    if not chunks:
+        raise ValueError(
+            "no articles, recitals or annexes found"
+        )
+
+    return chunks
+
+from collections.abc import Iterable
+
+
+def chunkDocuments(
+    documents: Iterable[ParsedDocument],
+) -> Iterable[Chunk]:
+    """Create chunks for multiple parsed documents."""
+
+    for document in documents:
+        yield from chunkDocument(document)
 
 def main() -> None:
     parsed_files = sorted(PARSED_FOLDER.glob("*LinesParsed.jsonl"))

@@ -25,10 +25,11 @@ def build_chunks(units: list[Unit], metadata: dict) -> list[Chunk]:
         parts = split_unit(unit, context_prefix=context_line)
 
         for part in parts:
+            unit_number = part.number.zfill(3)
             embedding_text = f"{context_line}\n{part.text}"
             chunk_id = (
-                f"{metadata['id']}#{part.unit_type}#{part.number}"
-                f"#part-{part.part}"
+                f"{metadata['id']}#{part.unit_type}#{unit_number}"
+                f"#part-{part.part:03d}"
             )
 
             chunks.append(Chunk(
