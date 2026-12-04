@@ -1,7 +1,9 @@
-"""Chunk every parsed document: data/pdfs/parsed/ -> data/chunks/.
+"""Chunk every parsed document by hand: out/parsed/ -> out/chunks/.
 
 Run the parser first (processing/parsing/main.py). The document metadata comes
-from data/metadata/<document_id>.json, written by the document sync.
+from out/metadata/<document_id>.json, written by index/download_documents.py.
+The nightly sync does not use these files: it chunks in memory with
+chunkDocuments.
 
 Each article, recital or annex becomes one or more chunks. Long units are split
 by build_chunks while preserving their unit type, number and part metadata.
@@ -16,11 +18,9 @@ from compliance_search.processing.chunks import Chunk
 from compliance_search.processing.parsing.run_report import RunStats, print_failure, print_summary, progress
 from compliance_search.processing.sections import SectionLine
 from compliance_search.models import ParsedDocument
-REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
-DATA_FOLDER = REPOSITORY_ROOT / "data"
-PARSED_FOLDER = DATA_FOLDER / "pdfs" / "parsed"
-METADATA_FOLDER = DATA_FOLDER / "metadata"
-OUTPUT_FOLDER = DATA_FOLDER / "chunks"
+from compliance_search.local_output import CHUNKS_FOLDER, METADATA_FOLDER, PARSED_FOLDER, REPOSITORY_ROOT
+
+OUTPUT_FOLDER = CHUNKS_FOLDER
 
 
 def read_lines(path: Path) -> list[SectionLine]:

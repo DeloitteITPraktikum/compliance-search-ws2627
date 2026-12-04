@@ -13,7 +13,7 @@ uv run python -m compliance_search.processing.parsing.main
 uv run python -m compliance_search.processing.chunking.main
 ```
 
-The chunker reads `data/pdfs/parsed/<document_id>LinesParsed.jsonl` and `data/metadata/<document_id>.json`, and writes `data/chunks/<document_id>Chunks.jsonl`, one chunk per line. `data/chunks/` is not in git.
+The nightly sync chunks in memory and writes no files. Run by hand, the chunker reads `out/parsed/<document_id>LinesParsed.jsonl` and `out/metadata/<document_id>.json`, and writes `out/chunks/<document_id>Chunks.jsonl`, one chunk per line. `out/` is not in git.
 
 ## Fields
 

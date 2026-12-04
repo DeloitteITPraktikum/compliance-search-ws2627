@@ -10,15 +10,14 @@ __pycache__/
 
 # Downloads from the document API
 downloads/
-out/
 setup/documents.json
+
+# Local output of the pipeline run by hand: PDFs, metadata, parsed lines, chunks
+# (see backend/src/compliance_search/local_output.py)
+out/
 
 # Own
 personal_notes/
 
 # Generated parser output
 backend/src/compliance_search/processing/parsing/ParsedDocuments/
-data/pdfs/parsed/
-
-# Generated chunker output
-data/chunks/

@@ -18,7 +18,7 @@ from compliance_search.clients.clients_config import (
     loadDatabaseApiSettings,
     loadDocumentApiSettings,
 )
-from compliance_search.index.update_chunks import updateChunks
+from compliance_search.index.update_chunks_in_memory import updateChunksInMemory
 
 DOCUMENTS_TABLE = "documents"
 
@@ -141,12 +141,14 @@ def main() -> None:
     )
     print(json.dumps(syncReport, indent=2, ensure_ascii=False))
         
-    # Bring the chunks in line with the synchronized documents (DEL-102).
-    updateChunks(
+    # Bring the chunks in line with the synchronized documents (DEL-102),
+    # without writing PDFs, parsed lines or chunks to local files.
+    chunkReport = updateChunksInMemory(
         databaseSettings.supabaseUrl,
         databaseSettings.supabaseApiKey,
         documentSettings.gatewayKey,
     )
+    print(json.dumps(chunkReport, indent=2, ensure_ascii=False))
         
 
 

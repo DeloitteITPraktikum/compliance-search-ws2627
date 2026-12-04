@@ -1,5 +1,4 @@
 import time
-from pathlib import Path
 from collections.abc import Iterable
 
 from compliance_search.processing.document_types import get_document_type
@@ -20,22 +19,16 @@ from compliance_search.processing.parsing.section_detection import detect_sectio
 from compliance_search.processing.parsing.trim_lines import trim_lines
 from compliance_search.processing.sections import SectionLine
 from compliance_search.models import ParsedDocument, DownloadedDocument
+from compliance_search.local_output import METADATA_FOLDER, PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
-
-# The sync sorts the PDFs into data/pdfs/<status>/<doc_type>/ (DEL-91).
+# Run by hand, the parser reads out/pdfs/<doc_type>/ (written by
+# index/download_documents.py) and writes out/parsed/ (see local_output.py).
 # Parse only the doc types that section_detection has rules for.
 # Other doc types come later.
-SOURCE_ROOT = REPOSITORY_ROOT / "data" / "pdfs" / "active"
+SOURCE_ROOT = PDF_FOLDER
 SOURCE_DOC_TYPES = ["delegated_regulation", "regulation"]
 
-OUTPUT_FOLDER = (
-    REPOSITORY_ROOT
-    / "data"
-    / "pdfs"
-    / "parsed"
-)
-METADATA_FOLDER = REPOSITORY_ROOT / "data" / "metadata"  # one <document_id>.json per document
+OUTPUT_FOLDER = PARSED_FOLDER
 
 # Every regulation and delegated regulation has these sections. If a start
 # phrase is not found, its section is missing and the document must fail.
