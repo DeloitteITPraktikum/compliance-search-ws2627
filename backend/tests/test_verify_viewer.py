@@ -75,7 +75,8 @@ def row(doc_id, doc_type="delegated_regulation", status="active"):
 
 
 ROWS = [row("32025R0301_EN"), row("32024R2956_EN", "implementing_regulation"), row("32022R2554_EN", "regulation"),
-        row("02023R1114-20240109_EN", "consolidated"), row("OLD_EN", status="inactive"), row("GUIDE_EN", "guideline")]
+        row("02023R1114-20240109_EN", "consolidated"), row("OLD_EN", status="inactive"), row("GUIDE_EN", "guideline"),
+        row("MARISK_DE", "circular")]
 
 
 def client(tmp_path, monkeypatch, runner=None):
@@ -105,7 +106,7 @@ def test_document_list_filters_and_sorts(tmp_path, monkeypatch):
 
     assert body["source"] == "supabase"
     assert [(d["id"], d["cached"]) for d in body["documents"]] == [
-        ("02023R1114-20240109_EN", False), ("32025R0301_EN", False),
+        ("02023R1114-20240109_EN", False), ("32025R0301_EN", False), ("GUIDE_EN", False),
         ("32024R2956_EN", False), ("32022R2554_EN", False)]
 
 

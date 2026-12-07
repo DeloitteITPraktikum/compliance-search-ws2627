@@ -1,9 +1,10 @@
-"""Chunk one Docling-parsed EU regulation: elements -> chunks.
+"""Chunk one Docling-parsed EU regulation or EBA guideline: elements -> chunks.
 
 Works for the three EU regulation doc types (regulation, delegated_regulation,
-implementing_regulation) and consolidated EUR-Lex texts (consolidated),
-English and German, on the elements of parsing/ (label, page, text, table rows).
-metadata["doc_type"] picks the section rules; nothing else depends on it.
+implementing_regulation), consolidated EUR-Lex texts (consolidated) and EBA
+guidelines (guideline), English and German, on the elements of parsing/
+(label, page, text, table rows). metadata["doc_type"] picks the section rules
+and, for guidelines, the paragraph units.
 
 chunk_elements runs three steps (trace_elements runs them and records, per
 input element, what they did to it; chunk_elements returns only its chunks):
@@ -15,6 +16,8 @@ input element, what they did to it; chunk_elements returns only its chunks):
        b. enacting terms  -> Article N            units/articles.py
        c. annex           -> Annex …, columns,    units/annexes.py
                              EU templates           + units/tables.py
+       d. guidelines: the four numbered sections
+                          -> Paragraph N          units/paragraphs.py
     3. pack every unit into chunks of at most     chunks.py
        max_chars characters
 
@@ -27,6 +30,7 @@ that several steps share are in text/patterns.py. The citable units and their la
     Annex <ROMAN>                 (annex:I …)
     Annex <ROMAN> – X_DD.DD.DDDD  (col:X_DD.DD.DDDD)
     Template EU <CODE>            (tpl:EU-CODE)
+    Paragraph N                   (para:N, guidelines)
 
 The pipeline trace (trace_elements -> PipelineTrace) has one ElementTrace per
 input element: its section and, if step 1 dropped it, why (sections.py:
@@ -47,8 +51,9 @@ from compliance_search.ingestion.chunking.units.articles import article_units
 from compliance_search.ingestion.chunking.chunks import DEFAULT_MAX_CHARS, build_chunks_with_elements
 from compliance_search.ingestion.chunking.text.patterns import DEFAULT_DOC_TYPE, DOC_TYPES
 from compliance_search.ingestion.chunking.units.draft import POSITION
+from compliance_search.ingestion.chunking.units.paragraphs import paragraph_units
 from compliance_search.ingestion.chunking.units.recitals import recital_units
-from compliance_search.ingestion.chunking.sections import group_sections, label_sections
+from compliance_search.ingestion.chunking.sections import GUIDELINE_SECTIONS, group_sections, label_sections
 from compliance_search.ingestion.models.document_types import DocumentType
 from compliance_search.models import Chunk
 
@@ -82,7 +87,7 @@ class PipelineTrace:
 
 
 def chunk_elements(elements: list[dict], metadata: dict, max_chars: int = DEFAULT_MAX_CHARS) -> list[Chunk]:
-    """All chunks of one EU regulation or consolidated text, in document order."""
+    """All chunks of one EU regulation, consolidated text or EBA guideline, in document order."""
     return trace_elements(elements, metadata, max_chars).chunks
 
 
@@ -102,10 +107,14 @@ def trace_elements(elements: list[dict], metadata: dict, max_chars: int = DEFAUL
         labels = label_sections(elements, doc_type)
         sections = group_sections(elements, labels)
 
-        # 2. Recitals, articles and annexes become units; the other sections are skipped
-        units = (recital_units(sections["recitals"])
-                 + article_units(sections["enacting_terms"])
-                 + annex_units(sections["annex"]))
+        # 2. Recitals, articles and annexes (guidelines: the numbered paragraphs) become units;
+        #    the other sections are skipped
+        if doc_type == "guideline":
+            units = paragraph_units([sections[name] for name in GUIDELINE_SECTIONS])
+        else:
+            units = (recital_units(sections["recitals"])
+                     + article_units(sections["enacting_terms"])
+                     + annex_units(sections["annex"]))
 
         # 3. Every unit becomes one or more chunks
         chunks_with_elements = build_chunks_with_elements(units, metadata, max_chars)
