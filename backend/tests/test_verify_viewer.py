@@ -76,7 +76,7 @@ def row(doc_id, doc_type="delegated_regulation", status="active"):
 
 ROWS = [row("32025R0301_EN"), row("32024R2956_EN", "implementing_regulation"), row("32022R2554_EN", "regulation"),
         row("02023R1114-20240109_EN", "consolidated"), row("OLD_EN", status="inactive"), row("GUIDE_EN", "guideline"),
-        row("MARISK_DE", "circular")]
+        row("MARISK_DE", "circular"), row("CORR_EN", "corrigendum")]
 
 
 def client(tmp_path, monkeypatch, runner=None):
@@ -98,7 +98,7 @@ def client(tmp_path, monkeypatch, runner=None):
     return TestClient(verify_server.create_app(lambda: source, tmp_path)), downloads
 
 
-# Does the list keep only active documents with a pipeline, sorted by doc type and id?
+# Does the list keep only active documents with a pipeline (no corrigendum), sorted by doc type and id?
 def test_document_list_filters_and_sorts(tmp_path, monkeypatch):
     api, _ = client(tmp_path, monkeypatch)
 
@@ -106,7 +106,7 @@ def test_document_list_filters_and_sorts(tmp_path, monkeypatch):
 
     assert body["source"] == "supabase"
     assert [(d["id"], d["cached"]) for d in body["documents"]] == [
-        ("02023R1114-20240109_EN", False), ("32025R0301_EN", False), ("GUIDE_EN", False),
+        ("MARISK_DE", False), ("02023R1114-20240109_EN", False), ("32025R0301_EN", False), ("GUIDE_EN", False),
         ("32024R2956_EN", False), ("32022R2554_EN", False)]
 
 

@@ -1,10 +1,11 @@
-"""Chunk one Docling-parsed EU regulation or EBA guideline: elements -> chunks.
+"""Chunk one Docling-parsed EU regulation, EBA guideline or BaFin circular: elements -> chunks.
 
 Works for the three EU regulation doc types (regulation, delegated_regulation,
-implementing_regulation), consolidated EUR-Lex texts (consolidated) and EBA
-guidelines (guideline), English and German, on the elements of parsing/
-(label, page, text, table rows). metadata["doc_type"] picks the section rules
-and, for guidelines, the paragraph units.
+implementing_regulation), consolidated EUR-Lex texts (consolidated), EBA
+guidelines (guideline) and BaFin circulars (circular: MaRisk, BAIT, VAIT),
+English and German, on the elements of parsing/ (label, page, text, table
+rows). metadata["doc_type"] picks the section rules and, for guidelines and
+circulars, their own units.
 
 chunk_elements runs three steps (trace_elements runs them and records, per
 input element, what they did to it; chunk_elements returns only its chunks):
@@ -18,6 +19,8 @@ input element, what they did to it; chunk_elements returns only its chunks):
                              EU templates           + units/tables.py
        d. guidelines: the four numbered sections
                           -> Paragraph N          units/paragraphs.py
+       e. circulars: AT / BT parts -> AT 4.3.4    units/circulars.py
+                     requirements  -> Chapter N
     3. pack every unit into chunks of at most     chunks.py
        max_chars characters
 
@@ -31,6 +34,8 @@ that several steps share are in text/patterns.py. The citable units and their la
     Annex <ROMAN> – X_DD.DD.DDDD  (col:X_DD.DD.DDDD)
     Template EU <CODE>            (tpl:EU-CODE)
     Paragraph N                   (para:N, guidelines)
+    AT 4.3.4, BTO 1.2             (AT 4.3.4, MaRisk modules)
+    Chapter N                     (ch:N, BAIT and VAIT)
 
 The pipeline trace (trace_elements -> PipelineTrace) has one ElementTrace per
 input element: its section and, if step 1 dropped it, why (sections.py:
@@ -48,6 +53,7 @@ from dataclasses import dataclass
 from compliance_search.ingestion.chunking.decisions import recording
 from compliance_search.ingestion.chunking.units.annexes import annex_units
 from compliance_search.ingestion.chunking.units.articles import article_units
+from compliance_search.ingestion.chunking.units.circulars import circular_units
 from compliance_search.ingestion.chunking.chunks import DEFAULT_MAX_CHARS, build_chunks_with_elements
 from compliance_search.ingestion.chunking.text.patterns import DEFAULT_DOC_TYPE, DOC_TYPES
 from compliance_search.ingestion.chunking.units.draft import POSITION
@@ -87,7 +93,7 @@ class PipelineTrace:
 
 
 def chunk_elements(elements: list[dict], metadata: dict, max_chars: int = DEFAULT_MAX_CHARS) -> list[Chunk]:
-    """All chunks of one EU regulation, consolidated text or EBA guideline, in document order."""
+    """All chunks of one EU regulation, consolidated text, EBA guideline or BaFin circular, in document order."""
     return trace_elements(elements, metadata, max_chars).chunks
 
 
@@ -107,10 +113,12 @@ def trace_elements(elements: list[dict], metadata: dict, max_chars: int = DEFAUL
         labels = label_sections(elements, doc_type)
         sections = group_sections(elements, labels)
 
-        # 2. Recitals, articles and annexes (guidelines: the numbered paragraphs) become units;
-        #    the other sections are skipped
+        # 2. Recitals, articles and annexes (guidelines: the numbered paragraphs; circulars: the
+        #    modules or chapters) become units; the other sections are skipped
         if doc_type == "guideline":
             units = paragraph_units([sections[name] for name in GUIDELINE_SECTIONS])
+        elif doc_type == "circular":
+            units = circular_units(sections)
         else:
             units = (recital_units(sections["recitals"])
                      + article_units(sections["enacting_terms"])

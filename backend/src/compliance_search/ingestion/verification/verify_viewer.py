@@ -109,7 +109,7 @@ def render_pages(pdf_path: Path, pages_dir: Path, force: bool = False) -> int:
 
 def category(chunk: Chunk, grader_key: str | None) -> str:
     """The filter group of a chunk in the viewer."""
-    if chunk.unit_type in ("recital", "article", "paragraph"):
+    if chunk.unit_type in ("recital", "article", "paragraph", "module", "chapter"):
         return chunk.unit_type
     if (grader_key or "").startswith("col:"):
         return "annex_column"

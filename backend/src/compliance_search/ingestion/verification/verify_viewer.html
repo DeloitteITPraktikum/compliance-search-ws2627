@@ -102,6 +102,8 @@ body.busy #main { opacity: .55; pointer-events: none; transition: opacity .2s; }
 .type-article { background: var(--accent-soft); color: var(--accent); }
 .type-annex { background: var(--violet-soft); color: var(--violet); }
 .type-paragraph { background: var(--amber-soft); color: var(--amber); }
+.type-module { background: var(--green-soft); color: var(--green); }
+.type-chapter { background: var(--red-soft); color: var(--red); }
 .key { font-family: var(--mono); font-size: 11px; }
 .meta { background: var(--slate-soft); color: var(--muted); font-weight: 500; }
 button.meta { border: 0; }
@@ -238,13 +240,15 @@ const CATEGORIES = [
   ["recital", "Recitals", c => c.category === "recital"],
   ["article", "Articles", c => c.category === "article"],
   ["paragraph", "Paragraphs", c => c.category === "paragraph"],
+  ["module", "Modules", c => c.category === "module"],
+  ["chapter", "Chapters", c => c.category === "chapter"],
   ["annex_general", "Annex I (General/Intros)", c => c.category === "annex_general"],
   ["annex_column", "Annex I Columns (col:)", c => c.category === "annex_column"],
   ["annex_other", "Annex II–IV", c => c.category === "annex_other"],
   ["problems", "Problems", c => c.problems.length > 0],
 ];
 const ZOOMS = [["fit", "Fit Width"], [0.75, "75%"], [1, "100%"], [1.25, "125%"], [1.5, "150%"]];
-const DOC_TYPES = ["delegated_regulation", "implementing_regulation", "regulation", "guideline"];
+const DOC_TYPES = ["delegated_regulation", "implementing_regulation", "regulation", "guideline", "circular"];
 const A4 = [595.28, 841.89]; // page size in points until the real size is known
 
 function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; } }
@@ -588,7 +592,8 @@ function renderRight() {
 /* ---------- pipeline pane: every Docling element, what each chunking step did to it ---------- */
 // Only these sections become units (chunker.py, step 2); the others are skipped on purpose
 const CHUNKED_SECTIONS = ["recitals", "enacting_terms", "annex",
-  "compliance_reporting", "subject_scope_definitions", "implementation", "guidelines"]; // the last four: guidelines
+  "compliance_reporting", "subject_scope_definitions", "implementation", "guidelines", // guidelines
+  "general_part_AT", "special_part_BT", "requirements"]; // circulars
 const OUTCOMES = [
   ["all", "All", () => true],
   ["chunk", "In a chunk", e => e.chunk_ids.length > 0],

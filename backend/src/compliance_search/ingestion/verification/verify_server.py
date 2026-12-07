@@ -62,7 +62,9 @@ VERIFY_ROOT = LOCAL_OUTPUT / "verify"
 DOCLING_ROOT = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl
 
 # The doc types the Docling pipeline (chunking/chunker.py) supports, the only ones listed
-PIPELINE_DOC_TYPES = ("regulation", "delegated_regulation", "implementing_regulation", "consolidated", "guideline")
+PIPELINE_DOC_TYPES = (
+    "regulation", "delegated_regulation", "implementing_regulation", "consolidated", "guideline", "circular",
+)
 DOCUMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 LIST_TTL_SECONDS = 300
 

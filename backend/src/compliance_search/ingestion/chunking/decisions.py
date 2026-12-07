@@ -68,6 +68,11 @@ DECISIONS: dict[str, Decision] = {
         "heuristic", "1 sections",
         "Guidelines: a text or list line that is nothing but a URL is a footnote Docling did not label "
         "(EBA-GL-2019-02_DE, p. 37) and is dropped. A link that really stands alone in a paragraph is lost."),
+    "repeated_page_header_dropped": Decision(
+        "heuristic", "1 sections",
+        "Circulars: a section header with the same text at the same place on three or more pages is a running "
+        "page header (\"Bundesanstalt für Finanzdienstleistungsaufsicht (BaFin)\", RS-05-2023-BA_EN) and is "
+        "dropped. A real heading repeated at the same height on three pages would be lost too."),
     # --- step 2a: units/recitals.py ---
     "before_first_recital": Decision(
         "fallback", "2 recitals",
@@ -135,6 +140,49 @@ DECISIONS: dict[str, Decision] = {
         "heuristic", "2 paragraphs",
         "Guidelines: a number at the end of a defined term (\"Critical or important function 28\") is a "
         "footnote reference and is removed. A term that really ends in a number would lose it."),
+    # --- step 2e: units/circulars.py ---
+    "layout_table_flattened": Decision(
+        "repair", "2 circulars",
+        "Circulars: a table without a header row is the two-column layout of requirement and explanation: "
+        "each cell becomes a paragraph, a number cell (\"4.5.\") goes in front of the next cell and a cell "
+        "repeated in the next column is kept once. A real table without a header row loses its columns."),
+    "module_heading_as_text": Decision(
+        "repair", "2 circulars",
+        "Module circulars: a text line \"BTO 1.3 Anforderungen an …\" that Docling did not label a heading "
+        "starts a module (RS-06-2024-BA_DE, p. 38). A prose line that starts with a module code and a "
+        "capitalised word but no sentence end would start one too."),
+    "module_group_text": Decision(
+        "heuristic", "2 circulars",
+        "Module circulars: the text under a group heading without number (\"BTO Anforderungen an die "
+        "Aufbau- und Ablauforganisation\") belongs to the module above it (BT 1, key module#BT_1_BTO), "
+        "since the grader cannot cite BTO without a number."),
+    "before_first_module": Decision(
+        "fallback", "2 circulars",
+        "Module circulars: text before the first module heading belongs to no module and is lost."),
+    "chapter_title_from_heading": Decision(
+        "heuristic", "2 circulars",
+        "Chapter circulars: the last unnumbered heading without end punctuation before the first paragraph "
+        "\"N.1.\" of a chapter is taken as the chapter title (\"IT-Strategie\")."),
+    "chapter_without_title": Decision(
+        "fallback", "2 circulars",
+        "Chapter circulars: a new chapter number started without a heading before it; the chapter has no title."),
+    "heading_inside_chapter": Decision(
+        "heuristic", "2 circulars",
+        "Chapter circulars: an unnumbered heading followed by a paragraph of the same chapter (or by nothing) is "
+        "no chapter title: it stays text of the current chapter."),
+    "text_before_chapter_kept_in_previous": Decision(
+        "heuristic", "2 circulars",
+        "Chapter circulars: text between a chapter title and the chapter's first paragraph continues the "
+        "chapter before (explanations that Docling read after the next heading, BAIT p. 16). A real "
+        "introduction of the new chapter would land in the wrong chapter."),
+    "repealed_chapter_heading": Decision(
+        "heuristic", "2 circulars",
+        "Chapter circulars: a heading \"[aufgehoben]\" / \"[Repealed]\" marks a repealed chapter; it starts "
+        "nothing and belongs to no chapter."),
+    "before_first_chapter": Decision(
+        "fallback", "2 circulars",
+        "Chapter circulars: text in the requirements before the first numbered paragraph belongs to no "
+        "chapter and is lost."),
     # --- tables: units/tables.py ---
     "table_row_over_page_break": Decision(
         "repair", "2 tables",

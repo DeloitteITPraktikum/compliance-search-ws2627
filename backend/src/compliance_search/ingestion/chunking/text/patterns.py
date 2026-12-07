@@ -19,7 +19,7 @@ from compliance_search.ingestion.models.document_types import DocumentType
 
 REGULATION_DOC_TYPES: tuple[DocumentType, ...] = ("regulation", "delegated_regulation", "implementing_regulation")
 # Every doc type this chunker supports
-DOC_TYPES: tuple[DocumentType, ...] = (*REGULATION_DOC_TYPES, "consolidated", "guideline")
+DOC_TYPES: tuple[DocumentType, ...] = (*REGULATION_DOC_TYPES, "consolidated", "guideline", "circular")
 DEFAULT_DOC_TYPE: DocumentType = "implementing_regulation"
 
 

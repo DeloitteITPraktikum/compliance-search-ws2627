@@ -1,12 +1,13 @@
-"""Parse one EU regulation PDF into elements in reading order.
+"""Parse one PDF (EU regulation, EBA guideline, BaFin circular) into elements in reading order.
 
-Works for the three EU regulation doc types (regulation, delegated_regulation,
-implementing_regulation) and consolidated EUR-Lex texts (consolidated):
-nothing here depends on the doc type.
+Works for every doc type of the Docling chunker (regulation,
+delegated_regulation, implementing_regulation, consolidated, guideline,
+circular): nothing here depends on the doc type.
 
 parse_pdf runs four steps:
 
     1. turn sideways pages upright       derotate.py
+    1b. remove Acrobat watermarks        watermarks.py
     2. let Docling read the layout       docling_settings.py
     3. turn Docling items into elements  elements.py
        + rescue headings that Docling    headings.py (repair 1)
@@ -15,7 +16,7 @@ parse_pdf runs four steps:
        their word gaps back
 
 What an element looks like is described in elements.py. Docling (MIT) reads
-the layout, pypdf (BSD) is used for steps 1 and 4.
+the layout, pypdf (BSD) is used for steps 1, 1b and 4.
 """
 import tempfile
 from pathlib import Path
@@ -32,12 +33,13 @@ from compliance_search.ingestion.parsing.headings import (
     rescued_headings,
     respace_letter_spaced,
 )
+from compliance_search.ingestion.parsing.watermarks import find_watermarked_pages, watermark_free_copy
 
 
 def parse_pdf(
     pdf_path: Path, settings: DoclingSettings | None = None, derotate: bool = True
 ) -> list[dict]:
-    """Derotate sideways pages, convert with Docling and extract the elements."""
+    """Derotate sideways pages, remove watermarks, convert with Docling and extract the elements."""
     settings = settings or DoclingSettings()
     converter = DocumentConverter(
         format_options={
@@ -48,6 +50,10 @@ def parse_pdf(
         # 1. Turn sideways pages upright
         rotations = find_sideways_pages(PdfReader(pdf_path)) if derotate else {}
         source = derotated_copy(pdf_path, rotations, Path(tmp)) if rotations else pdf_path
+
+        # 1b. Remove watermarks that Docling would read as text
+        watermarks = find_watermarked_pages(PdfReader(source))
+        source = watermark_free_copy(source, watermarks, Path(tmp)) if watermarks else source
 
         # 2. Let Docling read the layout
         doc = converter.convert(source).document

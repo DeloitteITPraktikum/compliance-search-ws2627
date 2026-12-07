@@ -24,7 +24,9 @@ from compliance_search.ingestion.run_report import (
 )
 
 # The doc types the Docling chunker (chunking/chunker.py) supports
-SOURCE_DOC_TYPES = ["regulation", "delegated_regulation", "implementing_regulation", "consolidated", "guideline"]
+SOURCE_DOC_TYPES = [
+    "regulation", "delegated_regulation", "implementing_regulation", "consolidated", "guideline", "circular",
+]
 
 SOURCE_ROOT = PDF_FOLDER
 OUTPUT_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl

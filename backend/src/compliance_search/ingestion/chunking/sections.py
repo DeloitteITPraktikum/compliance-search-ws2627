@@ -39,13 +39,27 @@ the four numbered sections "1." to "4.". Each section starts at its heading,
 and only forwards: a later "Background" heading inside the guidelines starts
 nothing. Only the four numbered sections are chunked (units/paragraphs.py).
 
+BaFin circulars (circular), EN and DE, in one of two shapes (label_circular_sections):
+
+    module circulars (MaRisk):        header → contents → general_part_AT → special_part_BT
+    chapter circulars (BAIT, VAIT):   header → contents → preliminary_remarks → requirements
+
+The general part starts at the module heading "AT 1 …", the special part at
+"BT 1 …"; the preliminary remarks at "I. Vorbemerkung" / "I. Preliminary
+remarks", the requirements at "II. Anforderungen" / "II. Requirements".
+Only general_part_AT, special_part_BT and requirements are chunked
+(units/circulars.py): the preliminary remarks have no chapter number the
+grader could cite. A section header with the same text at the same place on
+three or more pages is a running page header ("Bundesanstalt für
+Finanzdienstleistungsaufsicht (BaFin)" in RS-05-2023-BA_EN) and is dropped.
+
 Dropped here, in every section: pictures, page headers and footers, footnotes
 (Docling "footnote" elements, "( 1 ) …" list items or text outside recitals),
 tables of contents (Docling "document_index"), empty or footer-only lines and
 the "Whereas:" line before the recitals; in guidelines also a footnote URL that
-Docling left as a text line. Only recitals, enacting_terms and annex (and the
-four guideline sections) are chunked (chunker.py); the other sections are
-skipped.
+Docling left as a text line. Only recitals, enacting_terms and annex (the
+four guideline sections; in circulars general_part_AT, special_part_BT and
+requirements) are chunked (chunker.py); the other sections are skipped.
 
 label_sections gives every element its section and, if it is dropped, the
 reason (drop_reason); group_sections groups the kept elements by section.
@@ -57,6 +71,7 @@ import re
 from compliance_search.ingestion.chunking.decisions import note
 from compliance_search.ingestion.chunking.units.annexes import is_annex_heading
 from compliance_search.ingestion.chunking.units.articles import is_structure_heading
+from compliance_search.ingestion.chunking.units.circulars import module_heading
 from compliance_search.ingestion.chunking.text.cleaning import clean
 from compliance_search.ingestion.chunking.text.patterns import (
     DEFAULT_DOC_TYPE,
@@ -70,7 +85,9 @@ SECTIONS = ("header", "citations", "recitals", "enacting_formula", "enacting_ter
             "notice", "amendments",
             # guidelines (label_guideline_sections)
             "contents", "executive_summary", "background", "compliance_reporting", "subject_scope_definitions",
-            "implementation", "guidelines", "accompanying_documents")
+            "implementation", "guidelines", "accompanying_documents",
+            # circulars (label_circular_sections)
+            "general_part_AT", "special_part_BT", "preliminary_remarks", "requirements")
 # Only here do the pages after the binding clause belong to the annexes without an "ANNEX" heading
 IMPLICIT_ANNEX_DOC_TYPES = ("implementing_regulation",)
 SKIPPED_LABELS = {"picture", "footnote", "page_header", "page_footer", "document_index"}
@@ -106,6 +123,17 @@ CONTENTS_LINE = re.compile(r"(?:\.{3,}|…|\s)\s*\d{1,3}$")
 # A footnote that is nothing but a link; Docling labels some as text instead of footnote
 BARE_URL = re.compile(r"^(?:https?://|www\.)\S+$")
 
+# --- circulars ---
+# The chapter circulars (BAIT, VAIT): "I. Vorbemerkung" and "II. Anforderungen", EN and DE
+PRELIMINARY_REMARKS_START = re.compile(r"^I\.\s+(?:Preliminary remarks|Vorbemerkung(?:en)?)\b", re.IGNORECASE)
+REQUIREMENTS_START = re.compile(r"^II\.\s+(?:Requirements|Anforderungen)\b", re.IGNORECASE)
+CIRCULAR_CONTENTS = GUIDELINE_STARTS[0][1]
+# The module circulars (MaRisk): the general part starts at module AT 1, the special part at BT 1
+GENERAL_PART_MODULE = ("AT", "1")
+SPECIAL_PART_MODULE = ("BT", "1")
+# A running page header: the same section header at the same place on this many pages
+REPEATED_HEADER_PAGES = 3
+
 
 def split_sections(elements: list[dict], doc_type: DocumentType = DEFAULT_DOC_TYPE) -> dict[str, list[dict]]:
     """The kept elements of the document, grouped by their level-1 section."""
@@ -136,6 +164,8 @@ def label_sections(elements: list[dict], doc_type: DocumentType = DEFAULT_DOC_TY
         return label_consolidated_sections(elements)
     if doc_type == "guideline":
         return label_guideline_sections(elements)
+    if doc_type == "circular":
+        return label_circular_sections(elements)
     rules = SECTION_RULES[doc_type]
     implicit_annex = doc_type in IMPLICIT_ANNEX_DOC_TYPES
     texts = [clean(element["text"]) for element in elements]
@@ -240,6 +270,61 @@ def label_guideline_sections(elements: list[dict]) -> list[tuple[str, str | None
             reason = "footnote (a bare URL)"
         labels.append((section, reason))
     return labels
+
+
+def label_circular_sections(elements: list[dict]) -> list[tuple[str, str | None]]:
+    """(section, drop reason or None) for every element of a BaFin circular (EN or DE).
+
+    A section starts at a section header, title or text line that is no line of
+    a table of contents. Module circulars: the module heading AT 1 starts the
+    general part, BT 1 the special part. Chapter circulars: "I. …" the
+    preliminary remarks, "II. …" the requirements. Sections only go forwards,
+    and a document never switches from one shape to the other. Running page
+    headers (repeated_page_headers) are dropped.
+    """
+    repeated = repeated_page_headers(elements)
+    labels: list[tuple[str, str | None]] = []
+    section = "header"
+    for position, element in enumerate(elements):
+        text = clean(element["text"])
+        if element["label"] in ("section_header", "text", "title") and text and not CONTENTS_LINE.search(text):
+            module = module_heading(element, text)
+            if section == "header" and CIRCULAR_CONTENTS.match(text):
+                section = "contents"
+            elif section in ("header", "contents") and module and module[:2] == GENERAL_PART_MODULE:
+                section = "general_part_AT"
+            elif section == "general_part_AT" and module and module[:2] == SPECIAL_PART_MODULE:
+                section = "special_part_BT"
+            elif section in ("header", "contents") and PRELIMINARY_REMARKS_START.match(text):
+                section = "preliminary_remarks"
+            elif section in ("header", "contents", "preliminary_remarks") and REQUIREMENTS_START.match(text):
+                section = "requirements"
+        reason = drop_reason(element, text, section)
+        if reason is None and position in repeated:
+            note(element, "repeated_page_header_dropped")
+            reason = "running page header (repeated on every page)"
+        labels.append((section, reason))
+    return labels
+
+
+def repeated_page_headers(elements: list[dict]) -> set[int]:
+    """Positions of the section headers whose text stands at the same place on REPEATED_HEADER_PAGES or more pages.
+
+    The place is the top edge of the bounding box, rounded to a point, so a
+    sub-heading that recurs in the text ("Taking ESG risks into account" on
+    three pages of RS-05-2023-BA_EN) stays. Elements without a bounding box
+    are compared by their text only.
+    """
+    places: dict[int, tuple[str, int | None]] = {}  # position -> (text, top edge)
+    pages: dict[tuple[str, int | None], set[int]] = {}
+    for position, element in enumerate(elements):
+        if element["label"] != "section_header":
+            continue
+        bbox = element.get("bbox") or {}
+        places[position] = (clean(element["text"]), round(bbox["t"]) if "t" in bbox else None)
+        pages.setdefault(places[position], set()).add(element["page"])
+    return {position for position, place in places.items()
+            if place[0] and len(pages[place]) >= REPEATED_HEADER_PAGES}
 
 
 def drop_reason(element: dict, text: str, section: str) -> str | None:

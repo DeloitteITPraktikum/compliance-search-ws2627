@@ -7,7 +7,8 @@ Removed: soft hyphens, OJ / ABl. running headers, spaced footnote references
 "( 1 )", hyphens broken at a line end, letter spacing ("C H A P T E R I"), and
 in consolidated texts the amendment markers (▼B, ▼M17, ►C2 … ◄), the running
 header "02023R1114 — EN — 09.01.2024 — 001.003 — 13" and the "_____" lines
-that stand for deleted text.
+that stand for deleted text. Bullets that the PDF draws with a symbol font
+(private-use glyphs such as U+F0A1 in the BAIT and VAIT) become "- ".
 """
 import re
 
@@ -37,17 +38,20 @@ LETTER_SPACED = re.compile(r"^(" + "|".join(" ".join(word) for word in SPACED_WO
 LOWER_CASE_RUN = re.compile(r"(?:(?<!\S)[a-zäöüß] ){3}[a-zäöüß](?!\S)")
 # "third- party" -> "third-party", but "pre- and post-" / "Zwischen- oder Abschluss" stays
 BROKEN_HYPHEN = re.compile(r"(?<=[a-zäöüß])- (?!(?:and|or|to|und|oder|bis)\b)(?=[a-zäöüß])")
+# Bullets of the Symbol and Wingdings fonts, which the PDF text keeps as private-use characters
+SYMBOL_BULLET = re.compile(r"[\uf0a1\uf0a7\uf0a8\uf0b7\uf0d8]\s*")
 # Points that Docling merged into one list item: "…; (m) …; (n) …"
 MERGED_POINTS = re.compile(r";\s+(?=\([a-z]{1,4}\)\s)")
 
 
 def clean(text: str) -> str:
     """One line of plain text: soft hyphens, amendment markers, page headers, "_____" lines
-    (deleted text), letter spacing and broken hyphens removed."""
+    (deleted text), letter spacing and broken hyphens removed, symbol-font bullets as "- "."""
     text = text.replace("­", "")
     text = AMENDMENT_MARKER.sub("", text)
     text = CLOSING_MARKER.sub("", text)
     text = STRAY_MARKER.sub("", text)
+    text = SYMBOL_BULLET.sub("- ", text)
     text = CONSOLIDATED_HEADER.sub("", text)
     text = LETTER_SPACED.sub(lambda match: match[1].replace(" ", ""), text.lstrip())
     text = PAGE_HEADER.sub("", text)

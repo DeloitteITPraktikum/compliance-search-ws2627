@@ -42,8 +42,9 @@ class AskResponse(BaseModel):
 
 
 # The kinds of citable units a document is cut into. Each article, recital,
-# annex or guideline paragraph becomes one or more chunks (see ingestion/chunking/chunker.py).
-UnitType = Literal["article", "recital", "annex", "paragraph"]
+# annex, guideline paragraph, MaRisk module or BAIT/VAIT chapter becomes one or
+# more chunks (see ingestion/chunking/chunker.py).
+UnitType = Literal["article", "recital", "annex", "paragraph", "module", "chapter"]
 
 
 # A chunk is one citable unit: one article, one recital or one annex

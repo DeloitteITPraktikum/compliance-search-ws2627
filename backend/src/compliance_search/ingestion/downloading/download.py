@@ -45,6 +45,7 @@ SUPPORTED_DOC_TYPES = frozenset(
         "implementing_regulation",
         "consolidated",
         "guideline",
+        "circular",
     }
 )
 

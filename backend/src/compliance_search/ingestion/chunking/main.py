@@ -7,7 +7,8 @@ and writes out/chunks/<id>Chunks.jsonl. The document metadata comes from
 out/metadata/<id>.json (written by ingestion/downloading/download.py) if it exists,
 otherwise from the document header.
 
-Each recital, article, annex and guideline paragraph unit becomes one or more chunks
+Each recital, article, annex, guideline paragraph, circular module and chapter
+unit becomes one or more chunks
 (chunker.py: chunk_elements, which describes the steps).
 
     uv run --project backend python -m compliance_search.ingestion.chunking.main
@@ -50,7 +51,7 @@ def chunkDocument(document: ParsedDocument) -> list[Chunk]:
     metadata = document_metadata(document_id, document.elements, document.metadata)
     chunks = chunk_elements(document.elements, metadata)
     if not chunks:
-        raise ValueError("no recitals, articles, annexes or guideline paragraphs found")
+        raise ValueError("no recitals, articles, annexes, guideline paragraphs or circular modules/chapters found")
     return chunks
 
 
@@ -115,6 +116,8 @@ def main() -> None:
                   f"{type_counts['recital']} recitals · "
                   f"{type_counts['annex']} annex units · "
                   f"{type_counts['paragraph']} paragraphs · "
+                  f"{type_counts['module']} modules · "
+                  f"{type_counts['chapter']} chapters · "
                   f"{len(chunks)} chunks · "
                   f"largest {largest.label} part-{largest.chunk_part}/{largest.chunk_count} "
                   f"({len(largest.embedding_text):,} characters)")
