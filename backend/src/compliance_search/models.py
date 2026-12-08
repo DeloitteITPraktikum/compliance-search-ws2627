@@ -1,9 +1,12 @@
-"""Request and response models for POST /ask. The format is fixed by handbook/01-task.md."""
-from typing import Annotated
-from dataclasses import dataclass
-from importlib import metadata
-from typing import Any
-from compliance_search.ingestion.models.sections import SectionLine
+"""Models shared by the ingestion pipeline and the query side.
+
+- AskRequest, Citation, RetrievedPassage, AskResponse: request and response of
+  POST /ask. The format is fixed by handbook/01-task.md.
+- Chunk: one citable unit as stored in the Supabase table ``chunks``. The
+  ingestion pipeline writes it, the query side reads it.
+"""
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, StringConstraints
 
 # rules that question must be string, >1 char and removes whitespaces
@@ -37,19 +40,37 @@ class AskResponse(BaseModel):
     citations: list[Citation]
     retrieved: list[RetrievedPassage] = []  # the top 10 passages, best first
 
-@dataclass
-class DownloadedDocument:
-    metadata: dict[str, Any]
-    pdf_bytes: bytes
 
-@dataclass
-class DownloadReport:
-    downloaded: list[str]
-    failed: list[str]
-    metadata: list[dict[str, Any]]
-    pdf_bytes: bytes
+# The kinds of citable units a document is cut into. Each article, recital or
+# annex becomes one or more chunks (see ingestion/chunking/chunker.py).
+UnitType = Literal["article", "recital", "annex"]
 
-@dataclass
-class ParsedDocument:
-    lines: list[SectionLine]
-    metadata: dict[str, Any]
+
+# A chunk is one citable unit: one article, one recital or one annex
+# (see docs/decisions/0010-chunk-delegated-regulations-by-article.md).
+class Chunk(BaseModel):
+
+    chunk_id: str  # "<document_id>#<unit_type>#<unit_number>#part-<n>"
+
+    # from the document API metadata
+    document_id: str  # "32025R0301_EN"
+    family_id: str  # "32025R0301", the grader matches on it
+    version: str  # version_date, e.g. "2024-10-23"
+    language: Literal["DE", "EN"]
+    doc_type: str  # "delegated_regulation"
+
+    unit_type: UnitType  # the same kinds of units as on the parsed lines
+    label: str  # "Article 5" / "Recital 12" / "Annex III", readable by keys.normalize_article
+    chunk_part: int = 1  # position of this chunk part within the original unit, starting at 1
+    chunk_count: int = 1  # total number of chunk parts created from the original unit
+    title: str | None  # article or annex title, None for recitals
+    headings: list[str]  # grouping headings above the article, outermost first, e.g. ["TITLE II …", "CHAPTER I …"]
+
+    page_start: int
+    page_end: int
+
+    text: str  # the unit's own text, without number and title, for quotes
+    embedding_text: str  # context line + text, the input for the embedding
+
+    chunker_version: str
+    text_hash: str  # sha256 of embedding_text, key for the embedding cache

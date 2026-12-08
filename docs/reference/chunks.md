@@ -17,7 +17,7 @@ The nightly sync chunks in memory and writes no files. Run by hand, the chunker 
 
 ## Fields
 
-Defined in `backend/src/compliance_search/ingestion/models/chunks.py`.
+Defined in `backend/src/compliance_search/models.py`.
 
 | Field | Example | Meaning |
 |---|---|---|

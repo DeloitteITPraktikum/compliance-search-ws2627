@@ -1,6 +1,6 @@
 """System prompt and user message builder for LLM requests (DEL-110)."""
 
-from compliance_search.ingestion.models.chunks import Chunk
+from compliance_search.models import Chunk
 
 # Fixed refusal sentences for questions the documents cannot answer.
 # They must match the REFUSAL regex in evals/student_kit/metrics.py,

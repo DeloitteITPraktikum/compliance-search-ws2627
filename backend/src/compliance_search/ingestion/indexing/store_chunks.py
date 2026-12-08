@@ -18,7 +18,7 @@ Needs GATEWAY_KEY (embeddings), SUPABASE_URL and SUPABASE_API_KEY (database).
 
 Each chunk becomes one row of the table ``chunks``: one column per chunk field
 (chunk_id, document_id, text, label, page_start, text_hash, ..., see
-ingestion/models/chunks.py) plus ``embedding_vector`` for the embedding of
+compliance_search/models.py) plus ``embedding_vector`` for the embedding of
 embedding_text.
 
 What happens per document:
@@ -49,7 +49,7 @@ from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
-from compliance_search.ingestion.models.chunks import Chunk
+from compliance_search.models import Chunk
 from compliance_search.ingestion.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
 
 CHUNKS_TABLE = os.environ.get("chunks_test", "chunks")

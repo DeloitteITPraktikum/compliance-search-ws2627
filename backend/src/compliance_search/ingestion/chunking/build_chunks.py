@@ -10,7 +10,10 @@ import hashlib
 
 from compliance_search.ingestion.chunking.group_units import Unit
 from compliance_search.ingestion.chunking.split_units import split_unit
-from compliance_search.ingestion.models.chunks import CHUNKER_VERSION, Chunk
+from compliance_search.models import Chunk
+
+# Bump when the chunking rules change, so cached embeddings are rebuilt
+CHUNKER_VERSION = "3"
 
 LABEL_WORD = {"article": "Article", "recital": "Recital", "annex": "Annex"}
 

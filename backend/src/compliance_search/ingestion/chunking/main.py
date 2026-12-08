@@ -14,10 +14,10 @@ from pathlib import Path
 
 from compliance_search.ingestion.chunking.build_chunks import build_chunks
 from compliance_search.ingestion.chunking.group_units import group_units
-from compliance_search.ingestion.models.chunks import Chunk
+from compliance_search.models import Chunk
 from compliance_search.ingestion.run_report import RunStats, print_failure, print_summary, progress
 from compliance_search.ingestion.models.sections import SectionLine
-from compliance_search.models import ParsedDocument
+from compliance_search.ingestion.models.documents import ParsedDocument
 from compliance_search.ingestion.local_output import CHUNKS_FOLDER, METADATA_FOLDER, PARSED_FOLDER, REPOSITORY_ROOT
 
 OUTPUT_FOLDER = CHUNKS_FOLDER

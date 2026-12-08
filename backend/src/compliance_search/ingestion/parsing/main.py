@@ -18,7 +18,7 @@ from compliance_search.ingestion.run_report import (
 from compliance_search.ingestion.parsing.section_detection import detect_sections
 from compliance_search.ingestion.parsing.trim_lines import trim_lines
 from compliance_search.ingestion.models.sections import SectionLine
-from compliance_search.models import ParsedDocument, DownloadedDocument
+from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.local_output import METADATA_FOLDER, PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
 
 # Run by hand, the parser reads out/pdfs/<doc_type>/ (written by

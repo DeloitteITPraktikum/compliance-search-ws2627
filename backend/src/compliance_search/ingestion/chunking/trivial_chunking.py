@@ -43,7 +43,7 @@ def chunk_document(meta: dict) -> int:
         text = clean(page.extract_text())
         pieces = cut(text, CHUNK_SIZE, OVERLAP)
         # Metadata needed for citations (document, version, page) and the grader (family_id).
-        # Field names match ingestion/models/chunks.py.
+        # Field names match compliance_search/models.py.
         for number, piece in enumerate(pieces, start=1):
             all_chunks.append({
                 "chunk_id": f"{meta['id']}#p{page_number}-{number}",

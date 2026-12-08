@@ -30,7 +30,7 @@ from collections.abc import Iterable
 from typing import Any
 from dataclasses import dataclass
 import requests
-from compliance_search.models import DownloadedDocument
+from compliance_search.ingestion.models.documents import DownloadedDocument
 from compliance_search.clients.rest.database_api import downloadPdf, searchTableRows
 from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
