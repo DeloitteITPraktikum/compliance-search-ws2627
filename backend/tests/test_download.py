@@ -84,3 +84,17 @@ def test_a_failing_download_is_reported_and_the_others_continue(monkeypatch, tmp
     assert result["failed"] == 1
     assert result["downloaded"] == 1
     assert "BROKEN_EN" in capsys.readouterr().out
+
+
+# Does the nightly sync get all four Docling doc types and skip the others?
+def test_in_memory_download_keeps_the_four_docling_doc_types(monkeypatch, tmp_path):
+    documents = [document("32022R2554_EN", "regulation"), document("32025R0301_EN", "delegated_regulation"),
+                 document("32024R2956_EN", "implementing_regulation"),
+                 document("02023R1114-20240109_EN", "consolidated"), document("RS-06-2024-BA_DE", "circular")]
+    downloads = useFakes(monkeypatch, tmp_path, documents)
+
+    loaded = list(download_module.fetchActiveDocuments(None, URL))
+
+    assert [item.metadata["id"] for item in loaded] == [
+        "32022R2554_EN", "32025R0301_EN", "32024R2956_EN", "02023R1114-20240109_EN"]
+    assert downloads == ["32022R2554_EN", "32025R0301_EN", "32024R2956_EN", "02023R1114-20240109_EN"]

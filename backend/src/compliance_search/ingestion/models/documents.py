@@ -2,8 +2,6 @@
 from dataclasses import dataclass
 from typing import Any
 
-from compliance_search.ingestion.models.sections import SectionLine
-
 
 @dataclass
 class DownloadedDocument:
@@ -19,5 +17,5 @@ class DownloadReport:
 
 @dataclass
 class ParsedDocument:
-    lines: list[SectionLine]
+    elements: list[dict[str, Any]]  # Docling elements in reading order (parsing/elements.py)
     metadata: dict[str, Any]

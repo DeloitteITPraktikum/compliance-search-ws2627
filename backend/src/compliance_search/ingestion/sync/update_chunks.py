@@ -26,7 +26,7 @@ from compliance_search.ingestion.indexing.store_chunks import (
 from compliance_search.ingestion.chunking.main import (
     chunkDocuments,
 )
-from compliance_search.ingestion.parsing.main import (
+from compliance_search.ingestion.parsing.docling.main import (
     parseDocuments,
 )
 
@@ -89,7 +89,7 @@ def updateChunks(
         supabaseUrl,
     )
 
-    # Parse PDFs into SectionLine objects.
+    # Parse PDFs with Docling into elements in reading order.
     parsedDocuments = parseDocuments(
         documents,
     )
