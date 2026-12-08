@@ -15,16 +15,14 @@ from compliance_search.clients.clients_config import LlmSettings
 logger = logging.getLogger(__name__)
 
 
-def sendPrompt(
+def sendMessages(
     client: OpenAI,
     settings: LlmSettings,
-    prompt: str,
-    systemPrompt: str | None = None,
+    messages: list[dict[str, str]],
 ) -> str:
     """Send a chat request and return the first choice's text content.
 
-    An optional system message is included before the user prompt. The model
-    and reasoning effort come from ``settings``; the supplied client performs
+    The model and reasoning effort come from ``settings``; the supplied client performs
     the network request. Duration and token usage are logged after a usable
     response is received.
 
@@ -32,24 +30,19 @@ def sendPrompt(
         client: Configured OpenAI-compatible client, typically created by
             :func:`createOpenAIClient`.
         settings: Chat settings supplying the model and reasoning effort.
-        prompt: Non-empty user message.
-        systemPrompt: Optional system instruction added as the first message.
-
+        messages: Chat messages, typically built by
+            :func:`compliance_search.retrieval.prompt_builder.buildMessages`.
+    
     Returns:
         Non-empty text content from the first completion choice.
 
     Raises:
-        ValueError: If ``prompt`` is not a string or contains only whitespace.
+        ValueError: If ``messages`` is empty.
         OpenAIClientError: If the request fails or the response contains no
             choices or no non-empty text in the first choice.
     """
-    if not isinstance(prompt, str) or not prompt.strip():
-        raise ValueError("prompt must be a non-empty string.")
-
-    messages = []
-    if systemPrompt:
-        messages.append({"role": "system", "content": systemPrompt})
-    messages.append({"role": "user", "content": prompt})
+    if not messages:
+        raise ValueError("messages must not be empty.")
 
     start = time.perf_counter()
     response = runOpenAIRequest(

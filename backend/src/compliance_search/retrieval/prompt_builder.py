@@ -1,4 +1,8 @@
-"""System prompt and user message builder for LLM requests (DEL-110)."""
+"""Prompt-Erstellung für LLM-Anfragen (DEL-111).
+
+Die einzige Stelle im Backend, an der System-Prompt, Frage und Chunks
+zu Chat-Nachrichten zusammengesetzt werden. Prompt-Änderungen nur hier.
+"""
 
 from compliance_search.processing.chunks import Chunk
 
@@ -31,18 +35,43 @@ Respond only with valid JSON in this format:
 Example of a refusal:
 {{"answer": "{REFUSAL_EN}", "sources": []}}
 """
-def build_user_message(question: str, chunks: list[Chunk]) -> str:
-    """Build the user message: numbered passages with their source, then the question.
 
-    The passage numbers are what the model cites as [n] and in "sources".
+
+def formatChunk(number: int, chunk: Chunk) -> str:
+    """Format one chunk as a numbered passage with its source.
+
+    ``number`` is what the model cites as [n]; ``source`` (the chunk_id)
+    lets the backend map the citation back to the exact chunk.
     """
-    passages = "\n".join(
-        f'<passage id="{number}" document="{chunk.document_id}" '
-        f'version="{chunk.version}" article="{chunk.label}">\n'
+    if chunk.page_start == chunk.page_end:
+        pages = str(chunk.page_start)
+    else:
+        pages = f"{chunk.page_start}-{chunk.page_end}"
+
+    return (
+        f'<passage id="{number}" source="{chunk.chunk_id}" '
+        f'document="{chunk.document_id}" version="{chunk.version}" '
+        f'article="{chunk.label}" pages="{pages}">\n'
         f"{chunk.text}\n"
-        f"</passage>"
-        for number, chunk in enumerate(chunks, start=1)
+        "</passage>"
+    )
+
+def buildUserMessage(question: str, chunks: list[Chunk]) -> str:
+    """Build the user message: numbered passages, then the question."""
+    if not question or not question.strip():
+        raise ValueError("question must be a non-empty string.")
+
+    passages = "\n".join(
+        formatChunk(number, chunk) for number, chunk in enumerate(chunks, start=1)
     )
     # The word "JSON" must appear in the user message,
     # otherwise the gateway rejects JSON mode.
-    return f"{passages}\n\n<question>{question}</question>\n\nAnswer in JSON."
+    return f"{passages}\n\n<question>{question.strip()}</question>\n\nAnswer in JSON."
+
+
+def buildMessages(question: str, chunks: list[Chunk]) -> list[dict[str, str]]:
+    """Build the full chat messages: system prompt first, then the user message."""
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": buildUserMessage(question, chunks)},
+    ]
