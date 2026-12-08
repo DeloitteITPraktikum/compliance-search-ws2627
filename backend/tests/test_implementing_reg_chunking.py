@@ -4,6 +4,7 @@ import pytest
 
 from compliance_search.ingestion.local_output import PARSED_FOLDER
 from compliance_search.ingestion.grader_keys import normalize_article
+from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.chunking.chunker import chunk_elements
 from compliance_search.ingestion.chunking.main import read_elements
 from compliance_search.ingestion.chunking.metadata import infer_metadata
@@ -329,6 +330,7 @@ def test_real_english_document():
 
     assert (unit_keys(chunks)["recital"], unit_keys(chunks)["art"], unit_keys(chunks)["col"]) == (15, 7, 98)
     assert annexes == {"Annex I", "Annex II", "Annex III", "Annex IV"}
+    assert find_problems(chunks) == []
     assert not any("ELI: http" in chunk.text for chunk in chunks)
 
 
@@ -339,6 +341,7 @@ def test_real_german_document():
 
     assert (unit_keys(chunks)["recital"], unit_keys(chunks)["art"]) == (12, 9)
     assert {key for key in keys(chunks) if key.startswith("annex:")} == {"annex:I", "annex:II", "annex:III", "annex:IV"}
+    assert find_problems(chunks) == []
 
 
 # Does 32024R3172_EN (Annex I without heading, Pillar 3 templates) give tpl:EU-… units and Annex I–II, with no problems?
@@ -349,3 +352,4 @@ def test_real_pillar3_document():
 
     assert {"tpl:EU-OV1", "tpl:EU-KM1", "tpl:EU-CVA1", "tpl:EU-CAE1"} <= templates
     assert {key for key in keys(chunks) if key.startswith("annex:")} == {"annex:I", "annex:II"}
+    assert find_problems(chunks) == []

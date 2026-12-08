@@ -4,6 +4,7 @@ import pytest
 
 from compliance_search.ingestion.local_output import PARSED_FOLDER
 from compliance_search.ingestion.grader_keys import normalize_article
+from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.chunking.chunker import chunk_elements
 from compliance_search.ingestion.chunking.main import read_elements
 from compliance_search.ingestion.chunking.metadata import infer_metadata
@@ -237,6 +238,7 @@ def test_real_document(doc_type, document_id, recitals, articles, annexes):
 
     assert chunks[0].doc_type == doc_type
     assert (unit_keys(chunks)["recital"], unit_keys(chunks)["art"], annex_keys(chunks)) == (recitals, articles, annexes)
+    assert find_problems(chunks) == []
 
 
 # --- consolidated texts (EUR-Lex) -------------------------------------------------------------------
@@ -303,6 +305,7 @@ def test_consolidated_amendment_markers_and_running_header():
     assert chunks[0].text == "1. The exposure value of an asset item.\n\n2. More text here."
     assert chunks[1].text == "Text of article 8a."
     assert keys(chunks) == ["art:5", "art:8a"]
+    assert find_problems(chunks) == []
 
 
 # Does the five-level hierarchy PART → TITLE → CHAPTER → Section → Sub-section nest, and does a new level drop the deeper ones?
@@ -430,3 +433,4 @@ def test_real_consolidated_document(document_id, articles, annexes, depth):
     assert chunks[0].doc_type == "consolidated"
     assert (unit_keys(chunks)["art"], len(annex_keys(chunks))) == (articles, annexes)
     assert max(len(chunk.headings) for chunk in chunks if chunk.unit_type == "article") == depth
+    assert find_problems(chunks) == []
