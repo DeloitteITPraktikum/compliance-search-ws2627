@@ -22,7 +22,7 @@ from compliance_search.models import ParsedDocument, DownloadedDocument
 from compliance_search.ingestion.local_output import METADATA_FOLDER, PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
 
 # Run by hand, the parser reads out/pdfs/<doc_type>/ (written by
-# ingestion/downloading/download_documents.py) and writes out/parsed/ (see ingestion/local_output.py).
+# ingestion/downloading/download.py) and writes out/parsed/ (see ingestion/local_output.py).
 # Parse only the doc types that section_detection has rules for.
 # Other doc types come later.
 SOURCE_ROOT = PDF_FOLDER

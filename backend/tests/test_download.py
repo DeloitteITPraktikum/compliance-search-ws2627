@@ -1,7 +1,7 @@
 import hashlib
 import json
 
-from compliance_search.ingestion.downloading import download_documents
+from compliance_search.ingestion.downloading import download as download_module
 
 URL = "https://example.supabase.co"
 
@@ -20,8 +20,8 @@ def document(documentId, docType="delegated_regulation", content=b"pdf"):
 
 
 def useFakes(monkeypatch, tmp_path, documents, failFor=None):
-    monkeypatch.setattr(download_documents, "PDF_FOLDER", tmp_path / "pdfs")
-    monkeypatch.setattr(download_documents, "METADATA_FOLDER", tmp_path / "metadata")
+    monkeypatch.setattr(download_module, "PDF_FOLDER", tmp_path / "pdfs")
+    monkeypatch.setattr(download_module, "METADATA_FOLDER", tmp_path / "metadata")
     downloads = []
 
     def search(session, supabaseUrl, table, filters, *, columns="*", limit=None, offset=None, timeout=30):
@@ -35,15 +35,15 @@ def useFakes(monkeypatch, tmp_path, documents, failFor=None):
         downloads.append(documentId)
         return b"pdf"
 
-    monkeypatch.setattr(download_documents, "searchTableRows", search)
-    monkeypatch.setattr(download_documents, "downloadPdf", download)
+    monkeypatch.setattr(download_module, "searchTableRows", search)
+    monkeypatch.setattr(download_module, "downloadPdf", download)
     return downloads
 
 
 def test_active_documents_are_written_into_their_class_folder_with_metadata(monkeypatch, tmp_path):
     useFakes(monkeypatch, tmp_path, [document("32025R0301_EN"), document("RS-06-2024-BA_DE", "circular")])
 
-    result = download_documents.downloadDocuments(None, URL)
+    result = download_module.saveDocumentsLocally(None, URL)
 
     assert (tmp_path / "pdfs/delegated_regulation/32025R0301_EN.pdf").read_bytes() == b"pdf"
     assert (tmp_path / "pdfs/circular/RS-06-2024-BA_DE.pdf").exists()
@@ -58,7 +58,7 @@ def test_unchanged_pdfs_are_not_downloaded_again(monkeypatch, tmp_path):
     existing.parent.mkdir(parents=True)
     existing.write_bytes(b"pdf")
 
-    result = download_documents.downloadDocuments(None, URL)
+    result = download_module.saveDocumentsLocally(None, URL)
 
     assert downloads == []
     assert result["unchanged"] == 1
@@ -70,7 +70,7 @@ def test_pdfs_of_documents_that_are_no_longer_active_are_removed(monkeypatch, tm
     old.parent.mkdir(parents=True)
     old.write_bytes(b"old")
 
-    result = download_documents.downloadDocuments(None, URL)
+    result = download_module.saveDocumentsLocally(None, URL)
 
     assert not old.exists()
     assert result["removed"] == 1
@@ -79,7 +79,7 @@ def test_pdfs_of_documents_that_are_no_longer_active_are_removed(monkeypatch, tm
 def test_a_failing_download_is_reported_and_the_others_continue(monkeypatch, tmp_path, capsys):
     useFakes(monkeypatch, tmp_path, [document("BROKEN_EN"), document("GOOD_EN")], failFor="BROKEN_EN")
 
-    result = download_documents.downloadDocuments(None, URL)
+    result = download_module.saveDocumentsLocally(None, URL)
 
     assert result["failed"] == 1
     assert result["downloaded"] == 1

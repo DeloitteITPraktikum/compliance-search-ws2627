@@ -1,3 +1,15 @@
+"""Rebuild the chunks in Supabase from the active documents, entirely in memory.
+
+The nightly job (ingestion/sync/refresh_search_data.py) calls updateChunks after
+the document sync. Run it on its own to rebuild the chunks without syncing the
+documents again:
+
+    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/sync/update_chunks.py
+
+WARNING: This writes to the Supabase table ``chunks`` that the live app searches.
+
+Needs SUPABASE_URL and SUPABASE_API_KEY. GATEWAY_KEY is used for the embeddings.
+"""
 from typing import Any
 import json
 import os
@@ -5,8 +17,8 @@ import sys
 
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.general_rest_api import startSession
-from compliance_search.ingestion.downloading.download_documents import (
-    downloadDocumentsInMemory,
+from compliance_search.ingestion.downloading.download import (
+    fetchActiveDocuments,
 )
 from compliance_search.ingestion.indexing.store_chunks import (
     updateAllChunks,
@@ -19,7 +31,7 @@ from compliance_search.ingestion.parsing.main import (
 )
 
 
-def updateChunksInMemory(
+def updateChunks(
     supabaseUrl: str,
     supabaseApiKey: str,
     gatewayKey: str | None = None,
@@ -30,7 +42,7 @@ def updateChunksInMemory(
 
         Supabase Storage
             ↓
-        downloadDocumentsInMemory()
+        fetchActiveDocuments()
             ↓
         parseDocuments()
             ↓
@@ -72,7 +84,7 @@ def updateChunksInMemory(
     embeddingClient = createOpenAIClient(apiKey=gatewayKey)
 
     # Load active documents and PDF bytes directly from Supabase.
-    documents = downloadDocumentsInMemory(
+    documents = fetchActiveDocuments(
         session,
         supabaseUrl,
     )
@@ -123,7 +135,7 @@ def main() -> int:
         return 1
 
     try:
-        report = updateChunksInMemory(
+        report = updateChunks(
             supabaseUrl=supabaseUrl,
             supabaseApiKey=supabaseApiKey,
             gatewayKey=gatewayKey,

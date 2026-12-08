@@ -1,7 +1,6 @@
-"""Synchronize document metadata and PDFs with Supabase."""
+"""Synchronize document metadata and PDFs from the document API to Supabase."""
 
 import hashlib
-import json
 from datetime import datetime, timezone
 from typing import Any
 
@@ -14,11 +13,6 @@ from compliance_search.clients.rest.database_api import (
 )
 from compliance_search.clients.rest.document_api import downloadDocuments, listDocuments
 from compliance_search.clients.rest.general_rest_api import startSession
-from compliance_search.clients.clients_config import (
-    loadDatabaseApiSettings,
-    loadDocumentApiSettings,
-)
-from compliance_search.ingestion.sync.update_chunks_in_memory import updateChunksInMemory
 
 DOCUMENTS_TABLE = "documents"
 
@@ -123,34 +117,3 @@ def syncDocuments(
         "skipped": skipped,
         "deleted": deleted,
     }
-
-
-def main() -> None:
-    documentSettings = loadDocumentApiSettings()
-    databaseSettings = loadDatabaseApiSettings()
-    if not documentSettings.gatewayKey:
-        raise RuntimeError("GATEWAY_KEY fehlt!")
-    if not databaseSettings.supabaseApiKey:
-        raise RuntimeError("SUPABASE_API_KEY fehlt!")
-
-    syncReport = syncDocuments(
-        documentSettings.docsUrl,
-        documentSettings.gatewayKey,
-        databaseSettings.supabaseUrl,
-        databaseSettings.supabaseApiKey,
-    )
-    print(json.dumps(syncReport, indent=2, ensure_ascii=False))
-        
-    # Bring the chunks in line with the synchronized documents (DEL-102),
-    # without writing PDFs, parsed lines or chunks to local files.
-    chunkReport = updateChunksInMemory(
-        databaseSettings.supabaseUrl,
-        databaseSettings.supabaseApiKey,
-        documentSettings.gatewayKey,
-    )
-    print(json.dumps(chunkReport, indent=2, ensure_ascii=False))
-        
-
-
-if __name__ == "__main__":
-    main()

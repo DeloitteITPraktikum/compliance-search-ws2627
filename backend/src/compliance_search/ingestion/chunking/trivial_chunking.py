@@ -5,7 +5,7 @@ from pypdf import PdfReader
 
 from compliance_search.ingestion.local_output import CHUNKS_FOLDER, METADATA_FOLDER, PDF_FOLDER
 
-# Folders with the PDFs and their metadata (both written by ingestion/downloading/download_documents.py)
+# Folders with the PDFs and their metadata (both written by ingestion/downloading/download.py)
 PDF_DIR = PDF_FOLDER
 METADATA_DIR = METADATA_FOLDER
 

@@ -1,12 +1,12 @@
 """Store and update the chunks with their embeddings in the Supabase table ``chunks`` (DEL-102).
 
-The nightly sync (ingestion/sync/document_sync_db.py) calls updateAllChunks through
-ingestion/sync/update_chunks_in_memory.py: the active PDFs are loaded from Supabase,
+The nightly sync (ingestion/sync/refresh_search_data.py) calls updateAllChunks through
+ingestion/sync/update_chunks.py: the active PDFs are loaded from Supabase,
 parsed and chunked in memory, and the chunks are passed in directly.
 
 To run it by hand from local files instead, write out/chunks/ first:
 
-    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/downloading/download_documents.py
+    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/downloading/download.py
     uv run --project backend python backend/src/compliance_search/ingestion/parsing/main.py
     uv run --project backend python backend/src/compliance_search/ingestion/chunking/main.py
 

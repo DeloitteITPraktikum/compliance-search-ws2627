@@ -1,7 +1,7 @@
 """Chunk every parsed document by hand: out/parsed/ -> out/chunks/.
 
 Run the parser first (ingestion/parsing/main.py). The document metadata comes
-from out/metadata/<document_id>.json, written by ingestion/downloading/download_documents.py.
+from out/metadata/<document_id>.json, written by ingestion/downloading/download.py.
 The nightly sync does not use these files: it chunks in memory with
 chunkDocuments.
 

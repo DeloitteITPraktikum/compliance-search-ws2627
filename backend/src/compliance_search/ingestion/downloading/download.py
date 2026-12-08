@@ -4,11 +4,11 @@ Since DEL-98 the nightly sync stores the PDFs and their metadata only in
 Supabase (Storage bucket ``documents`` and table ``documents``). There are two
 ways to get them back:
 
-- downloadDocumentsInMemory yields each active document with its PDF bytes and
+- fetchActiveDocuments yields each active document with its PDF bytes and
   writes nothing to disk. The nightly sync uses it through
-  ingestion/sync/update_chunks_in_memory.py. It skips doc types the parser does not
+  ingestion/sync/update_chunks.py. It skips doc types the parser does not
   support yet (SUPPORTED_DOC_TYPES).
-- downloadDocuments, also run by this script, writes local files so that
+- saveDocumentsLocally, also run by this script, writes local files so that
   parsing/main.py and chunking/main.py can be run by hand, e.g. to inspect
   their output:
 
@@ -18,7 +18,7 @@ ways to get them back:
   PDFs of documents that are no longer active are removed from out/pdfs/,
   so they are not parsed again. The folders are set in ingestion/local_output.py.
 
-    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/downloading/download_documents.py
+    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/downloading/download.py
 
 Needs SUPABASE_URL and SUPABASE_API_KEY.
 """
@@ -102,7 +102,7 @@ def removeInactivePdfs(activeIds: set[str]) -> list[str]:
     return removed
 
 
-def downloadDocuments(session: requests.Session, supabaseUrl: str) -> dict[str, int]:
+def saveDocumentsLocally(session: requests.Session, supabaseUrl: str) -> dict[str, int]:
     """Write the PDF and the metadata of every active document to the local folders.
 
     Args:
@@ -152,7 +152,7 @@ def main() -> int:
         return 1
 
     session = startSession(supabaseKey, headers={"apikey": supabaseKey})
-    result = downloadDocuments(session, supabaseUrl)
+    result = saveDocumentsLocally(session, supabaseUrl)
     print(json.dumps(result, indent=2))
     return 1 if result["failed"] else 0
 
@@ -160,7 +160,7 @@ def main() -> int:
 if __name__ == "__main__":
     sys.exit(main())
 
-def downloadDocumentsInMemory(session: requests.Session, supabaseUrl: str) -> Iterable [DownloadedDocument]:
+def fetchActiveDocuments(session: requests.Session, supabaseUrl: str) -> Iterable [DownloadedDocument]:
     """Load all active documents and yield them as in-memory objects.
 
     Args:
