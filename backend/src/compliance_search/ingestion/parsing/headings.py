@@ -16,7 +16,7 @@ from pathlib import Path
 from docling_core.types.doc import ContentLayer, DoclingDocument
 from pypdf import PdfReader
 
-from compliance_search.ingestion.parsing.docling.elements import item_element
+from compliance_search.ingestion.parsing.elements import item_element
 
 # --- What a structural heading looks like ------------------------------------
 

@@ -26,7 +26,7 @@ from compliance_search.ingestion.indexing.store_chunks import (
 from compliance_search.ingestion.chunking.main import (
     chunkDocuments,
 )
-from compliance_search.ingestion.parsing.docling.main import (
+from compliance_search.ingestion.parsing.main import (
     parseDocuments,
 )
 

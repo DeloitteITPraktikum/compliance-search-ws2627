@@ -5,7 +5,7 @@ Run by hand, main() reads out/pdfs/<doc_type>/<id>.pdf (written by
 ingestion/downloading/download.py) and writes
 out/parsed/docling/<doc_type>/<id>/elements.jsonl, which chunking/main.py reads:
 
-    uv run --project backend python -m compliance_search.ingestion.parsing.docling.main
+    uv run --project backend python -m compliance_search.ingestion.parsing.main
 """
 import json
 import time
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from compliance_search.ingestion.local_output import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
-from compliance_search.ingestion.parsing.docling.parser import parse_pdf, parse_pdf_bytes
+from compliance_search.ingestion.parsing.parser import parse_pdf, parse_pdf_bytes
 from compliance_search.ingestion.run_report import (
     RunStats,
     print_document,

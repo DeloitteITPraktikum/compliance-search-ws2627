@@ -24,10 +24,10 @@ from docling.datamodel.base_models import InputFormat
 from docling.document_converter import DocumentConverter, PdfFormatOption
 from pypdf import PdfReader
 
-from compliance_search.ingestion.parsing.docling.derotate import derotated_copy, find_sideways_pages
-from compliance_search.ingestion.parsing.docling.docling_settings import DoclingSettings
-from compliance_search.ingestion.parsing.docling.elements import body_elements
-from compliance_search.ingestion.parsing.docling.headings import (
+from compliance_search.ingestion.parsing.derotate import derotated_copy, find_sideways_pages
+from compliance_search.ingestion.parsing.docling_settings import DoclingSettings
+from compliance_search.ingestion.parsing.elements import body_elements
+from compliance_search.ingestion.parsing.headings import (
     insert_rescued,
     rescued_headings,
     respace_letter_spaced,

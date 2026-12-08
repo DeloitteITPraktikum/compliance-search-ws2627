@@ -3,7 +3,7 @@ import pytest
 
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.chunking import main as chunking_main
-from compliance_search.ingestion.parsing.docling import main as parsing_main
+from compliance_search.ingestion.parsing import main as parsing_main
 
 
 def element(text, label="text", page=1, marker=None):
