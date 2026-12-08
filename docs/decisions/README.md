@@ -27,3 +27,4 @@ That holds if you take our recommended stack too.
 | [0010](0010-chunk-delegated-regulations-by-article.md) | Chunk Delegated Regulations by article and recital | Proposed |
 | [0011](0011-database-schema.md) | Database schema with documents bucket & table and chunks table | Proposed |
 | [0012](0012-frontend-framework-and-hosting.md) | Frontend framework: Next.js and hosting provider: Vercel (preferred) | Proposed |
+| [0013](0013-parse-pdfs-with-docling.md) | Parse the regulatory PDFs with Docling | Proposed |
