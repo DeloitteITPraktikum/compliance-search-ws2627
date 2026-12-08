@@ -9,7 +9,7 @@ download ──► parse ──► chunk ──► index
 | Folder | Step |
 |---|---|
 | `downloading/` | Load the active documents and their PDFs from Supabase |
-| `parsing/` | Read each PDF with pypdf, build lines, and label them with their section, article, recital or annex |
+| `parsing/` | Read each PDF with pypdf, build lines, and label them with their section, article, recital or annex. `parsing/docling/` is a second parser that is run by hand so far (see below) |
 | `chunking/` | Group the labelled lines into units (article, recital, annex) and cut them into chunks |
 | `indexing/` | Embed the chunks and store them in the Supabase table `chunks` |
 | `sync/` | The nightly job: sync the documents from the document API, then run the four steps in memory |
@@ -68,15 +68,31 @@ A document that fails a step is reported and skipped, and its output from an ear
 uv run --project backend python -m compliance_search.ingestion.chunking.trivial_chunking
 ```
 
+## Parse with Docling (by hand)
+
+`parsing/docling/` is a second parser next to the line-based one. Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling, sideways pages are turned upright; afterwards, headings that Docling took for a page header and letter-spaced headings are repaired. The settings are in `parsing/docling/docling_settings.py`, the steps in `parsing/docling/parser.py`.
+
+It parses every PDF in `out/pdfs/` (any doc type) and writes one element file per document:
+
+```bash
+uv run --project backend python -m compliance_search.ingestion.parsing.docling.main
+```
+
+Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables also have their rows and columns). The fields are described in `parsing/docling/elements.py`.
+
+> [!NOTE]
+> The Docling parser is not part of the nightly refresh or of steps 2 to 4 yet: the chunker cannot read elements so far. On its first run Docling downloads its layout and table models.
+
 ## The `out/` folder
 
 ```
 out/
-├── pdfs/<doc_type>/<id>.pdf                 step 1
-├── metadata/<id>.json                       step 1
-├── parsed/<id>LinesParsed.jsonl             step 2
-└── chunks/<id>Chunks.jsonl                  step 3
-    └── trivial/<id>TrivialChunks.jsonl      trivial chunking
+├── pdfs/<doc_type>/<id>.pdf                       step 1
+├── metadata/<id>.json                             step 1
+├── parsed/<id>LinesParsed.jsonl                   step 2
+│   └── docling/<doc_type>/<id>/elements.jsonl     Docling parser
+└── chunks/<id>Chunks.jsonl                        step 3
+    └── trivial/<id>TrivialChunks.jsonl            trivial chunking
 ```
 
 `out/` is in `.gitignore`. Everything in it is generated and can be deleted at any time. The folders are set in `local_output.py`.
