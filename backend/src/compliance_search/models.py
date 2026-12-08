@@ -3,7 +3,7 @@ from typing import Annotated
 from dataclasses import dataclass
 from importlib import metadata
 from typing import Any
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.models.sections import SectionLine
 from pydantic import BaseModel, StringConstraints
 
 # rules that question must be string, >1 char and removes whitespaces

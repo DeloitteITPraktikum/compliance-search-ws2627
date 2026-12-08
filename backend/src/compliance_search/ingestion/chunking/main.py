@@ -1,7 +1,7 @@
 """Chunk every parsed document by hand: out/parsed/ -> out/chunks/.
 
-Run the parser first (processing/parsing/main.py). The document metadata comes
-from out/metadata/<document_id>.json, written by index/download_documents.py.
+Run the parser first (ingestion/parsing/main.py). The document metadata comes
+from out/metadata/<document_id>.json, written by ingestion/downloading/download_documents.py.
 The nightly sync does not use these files: it chunks in memory with
 chunkDocuments.
 
@@ -12,13 +12,13 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from compliance_search.processing.chunking.build_chunks import build_chunks
-from compliance_search.processing.chunking.group_units import group_units
-from compliance_search.processing.chunks import Chunk
-from compliance_search.processing.parsing.run_report import RunStats, print_failure, print_summary, progress
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.chunking.build_chunks import build_chunks
+from compliance_search.ingestion.chunking.group_units import group_units
+from compliance_search.ingestion.models.chunks import Chunk
+from compliance_search.ingestion.run_report import RunStats, print_failure, print_summary, progress
+from compliance_search.ingestion.models.sections import SectionLine
 from compliance_search.models import ParsedDocument
-from compliance_search.local_output import CHUNKS_FOLDER, METADATA_FOLDER, PARSED_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.local_output import CHUNKS_FOLDER, METADATA_FOLDER, PARSED_FOLDER, REPOSITORY_ROOT
 
 OUTPUT_FOLDER = CHUNKS_FOLDER
 

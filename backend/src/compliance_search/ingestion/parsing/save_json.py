@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.models.sections import SectionLine
 
 
 def save_jsonl(

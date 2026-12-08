@@ -1,24 +1,24 @@
 """Store and update the chunks with their embeddings in the Supabase table ``chunks`` (DEL-102).
 
-The nightly sync (sync/document_sync_db.py) calls updateAllChunks through
-index/update_chunks_in_memory.py: the active PDFs are loaded from Supabase,
+The nightly sync (ingestion/sync/document_sync_db.py) calls updateAllChunks through
+ingestion/sync/update_chunks_in_memory.py: the active PDFs are loaded from Supabase,
 parsed and chunked in memory, and the chunks are passed in directly.
 
 To run it by hand from local files instead, write out/chunks/ first:
 
-    uv run --env-file setup/.env --project backend python backend/src/compliance_search/index/download_documents.py
-    uv run --project backend python backend/src/compliance_search/processing/parsing/main.py
-    uv run --project backend python backend/src/compliance_search/processing/chunking/main.py
+    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/downloading/download_documents.py
+    uv run --project backend python backend/src/compliance_search/ingestion/parsing/main.py
+    uv run --project backend python backend/src/compliance_search/ingestion/chunking/main.py
 
 Then:
 
-    uv run --env-file setup/.env --project backend python backend/src/compliance_search/index/store_chunks.py
+    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/indexing/store_chunks.py
 
 Needs GATEWAY_KEY (embeddings), SUPABASE_URL and SUPABASE_API_KEY (database).
 
 Each chunk becomes one row of the table ``chunks``: one column per chunk field
 (chunk_id, document_id, text, label, page_start, text_hash, ..., see
-processing/chunks.py) plus ``embedding_vector`` for the embedding of
+ingestion/models/chunks.py) plus ``embedding_vector`` for the embedding of
 embedding_text.
 
 What happens per document:
@@ -49,8 +49,8 @@ from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
-from compliance_search.processing.chunks import Chunk
-from compliance_search.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.models.chunks import Chunk
+from compliance_search.ingestion.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
 
 CHUNKS_TABLE = os.environ.get("chunks_test", "chunks")
 DOCUMENTS_TABLE = "documents"

@@ -1,7 +1,7 @@
 from io import BytesIO
 from pypdf import PdfReader
 
-from compliance_search.processing.sections import TextFragment
+from compliance_search.ingestion.models.sections import TextFragment
 
 
 def parse_pdf(pdf_bytes: bytes) -> list[TextFragment]:

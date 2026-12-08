@@ -6,7 +6,7 @@ ways to get them back:
 
 - downloadDocumentsInMemory yields each active document with its PDF bytes and
   writes nothing to disk. The nightly sync uses it through
-  index/update_chunks_in_memory.py. It skips doc types the parser does not
+  ingestion/sync/update_chunks_in_memory.py. It skips doc types the parser does not
   support yet (SUPPORTED_DOC_TYPES).
 - downloadDocuments, also run by this script, writes local files so that
   parsing/main.py and chunking/main.py can be run by hand, e.g. to inspect
@@ -16,9 +16,9 @@ ways to get them back:
       out/metadata/<id>.json         the row from the table documents
 
   PDFs of documents that are no longer active are removed from out/pdfs/,
-  so they are not parsed again. The folders are set in local_output.py.
+  so they are not parsed again. The folders are set in ingestion/local_output.py.
 
-    uv run --env-file setup/.env --project backend python backend/src/compliance_search/index/download_documents.py
+    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/downloading/download_documents.py
 
 Needs SUPABASE_URL and SUPABASE_API_KEY.
 """
@@ -34,7 +34,7 @@ from compliance_search.models import DownloadedDocument
 from compliance_search.clients.rest.database_api import downloadPdf, searchTableRows
 from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
-from compliance_search.local_output import METADATA_FOLDER, PDF_FOLDER
+from compliance_search.ingestion.local_output import METADATA_FOLDER, PDF_FOLDER
 
 DOCUMENTS_TABLE = "documents"
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request

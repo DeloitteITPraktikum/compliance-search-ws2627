@@ -8,9 +8,9 @@ headings and the article, because embeddings do not read article numbers well
 """
 import hashlib
 
-from compliance_search.processing.chunking.group_units import Unit
-from compliance_search.processing.chunking.split_units import split_unit
-from compliance_search.processing.chunks import CHUNKER_VERSION, Chunk
+from compliance_search.ingestion.chunking.group_units import Unit
+from compliance_search.ingestion.chunking.split_units import split_unit
+from compliance_search.ingestion.models.chunks import CHUNKER_VERSION, Chunk
 
 LABEL_WORD = {"article": "Article", "recital": "Recital", "annex": "Annex"}
 

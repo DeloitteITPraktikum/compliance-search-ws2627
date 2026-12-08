@@ -15,7 +15,7 @@ The structure is described in docs/analysis/doc-type-structure/delegated_regulat
 """
 import re
 
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.models.sections import SectionLine
 
 # "(12) The ..." or a line that is only "(12)", the same in English and German
 RECITAL_START = re.compile(r"^\((\d+)\)(?:\s|$)")

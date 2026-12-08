@@ -1,6 +1,6 @@
-from compliance_search.processing.chunking.build_chunks import build_chunks
-from compliance_search.processing.chunking.group_units import group_units, join_lines
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.chunking.build_chunks import build_chunks
+from compliance_search.ingestion.chunking.group_units import group_units, join_lines
+from compliance_search.ingestion.models.sections import SectionLine
 
 METADATA = {"id": "32025R0301_EN", "family_id": "32025R0301", "version_date": "2024-10-23",
             "language": "EN", "doc_type": "delegated_regulation", "title": "Delegated Regulation (EU) 2025/301"}

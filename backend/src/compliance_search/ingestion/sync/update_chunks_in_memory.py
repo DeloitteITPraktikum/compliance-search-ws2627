@@ -5,16 +5,16 @@ import sys
 
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.general_rest_api import startSession
-from compliance_search.index.download_documents import (
+from compliance_search.ingestion.downloading.download_documents import (
     downloadDocumentsInMemory,
 )
-from compliance_search.index.store_chunks import (
+from compliance_search.ingestion.indexing.store_chunks import (
     updateAllChunks,
 )
-from compliance_search.processing.chunking.main import (
+from compliance_search.ingestion.chunking.main import (
     chunkDocuments,
 )
-from compliance_search.processing.parsing.main import (
+from compliance_search.ingestion.parsing.main import (
     parseDocuments,
 )
 

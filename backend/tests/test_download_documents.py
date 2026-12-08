@@ -1,7 +1,7 @@
 import hashlib
 import json
 
-from compliance_search.index import download_documents
+from compliance_search.ingestion.downloading import download_documents
 
 URL = "https://example.supabase.co"
 

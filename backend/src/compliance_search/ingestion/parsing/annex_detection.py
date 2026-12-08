@@ -2,7 +2,7 @@
 
 import re
 
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.models.sections import SectionLine
 
 # "ANNEX I", "ANNEX 1", "ANHANG I" or "ANHANG 1", optionally followed by a title.
 ANNEX_START = re.compile(r"^(?:ANNEX|ANHANG)\s+([IVXLCDM]+|\d+)\b", re.IGNORECASE)

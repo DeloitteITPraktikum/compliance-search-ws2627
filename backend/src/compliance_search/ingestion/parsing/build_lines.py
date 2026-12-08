@@ -1,4 +1,4 @@
-from compliance_search.processing.sections import SectionLine, TextFragment
+from compliance_search.ingestion.models.sections import SectionLine, TextFragment
 
 def build_lines(fragments: list[TextFragment]) -> list[SectionLine]:
 

@@ -35,10 +35,10 @@ title "Subject matter" and text "This Regulation lays down third-party rules.".
 from dataclasses import dataclass, field
 from typing import Literal
 
-from compliance_search.processing.parsing.annex_detection import ANNEX_START
-from compliance_search.processing.parsing.article_detection import ARTICLE_HEADING, GROUPING_HEADING
-from compliance_search.processing.parsing.recital_detection import RECITAL_START
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.parsing.annex_detection import ANNEX_START
+from compliance_search.ingestion.parsing.article_detection import ARTICLE_HEADING, GROUPING_HEADING
+from compliance_search.ingestion.parsing.recital_detection import RECITAL_START
+from compliance_search.ingestion.models.sections import SectionLine
 
 # Level of a grouping heading, outermost first
 HEADING_LEVEL = {

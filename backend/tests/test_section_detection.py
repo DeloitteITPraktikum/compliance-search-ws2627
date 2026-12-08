@@ -1,9 +1,9 @@
 import pytest
 
-from compliance_search.processing.parsing.article_detection import detect_articles
-from compliance_search.processing.parsing.main import check_lines
-from compliance_search.processing.parsing.section_detection import detect_sections
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.parsing.article_detection import detect_articles
+from compliance_search.ingestion.parsing.main import check_lines
+from compliance_search.ingestion.parsing.section_detection import detect_sections
+from compliance_search.ingestion.models.sections import SectionLine
 
 
 def line(text):

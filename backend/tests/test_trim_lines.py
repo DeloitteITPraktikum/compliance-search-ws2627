@@ -1,5 +1,5 @@
-from compliance_search.processing.parsing.trim_lines import trim_lines
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.parsing.trim_lines import trim_lines
+from compliance_search.ingestion.models.sections import SectionLine
 
 
 def line(y, text):

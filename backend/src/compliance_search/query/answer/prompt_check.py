@@ -6,7 +6,7 @@ from compliance_search.query.answer.prompts import REFUSAL_DE, REFUSAL_EN, SYSTE
 from compliance_search.clients.clients_config import loadLlmSettings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.openai.llm_api import sendPrompt
-from compliance_search.processing.chunks import Chunk
+from compliance_search.ingestion.models.chunks import Chunk
 
 # One example chunk (DORA Article 26) so the check runs without retrieval.
 TLPT_CHUNK = Chunk(

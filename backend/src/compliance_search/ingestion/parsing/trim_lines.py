@@ -9,7 +9,7 @@ removed.
 
 The removed lines are marked in docs/analysis/labeled-pdfs/delegated_regulation.
 """
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.models.sections import SectionLine
 
 TOP_ZONE_MIN_Y = 770  # running headers sit at y ≈ 783 (page 1: up to ≈ 795), body text ends at ≈ 760
 BOTTOM_ZONE_MAX_Y = 35  # the running footer sits at y ≈ 22, footnotes end at ≈ 49

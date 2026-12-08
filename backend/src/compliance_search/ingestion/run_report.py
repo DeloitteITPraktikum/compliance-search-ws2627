@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from compliance_search.processing.sections import SectionLine, TextFragment
+from compliance_search.ingestion.models.sections import SectionLine, TextFragment
 
 INDENT = " " * 8  # lines below a document line start under its id
 SECTIONS_PER_ROW = 5

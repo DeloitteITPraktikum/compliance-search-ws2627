@@ -83,7 +83,7 @@ jobs:
           fi
 
           # Synchronize metadata and PDFs directly with Supabase.
-          uv run --project backend python backend/src/compliance_search/sync/document_sync_db.py
+          uv run --project backend python backend/src/compliance_search/ingestion/sync/document_sync_db.py
 
       - name: Notify team on failure
         # This step runs when one of the earlier steps fails.

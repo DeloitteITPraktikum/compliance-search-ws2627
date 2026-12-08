@@ -3,9 +3,9 @@ import json
 import re
 from pypdf import PdfReader
 
-from compliance_search.local_output import CHUNKS_FOLDER, METADATA_FOLDER, PDF_FOLDER
+from compliance_search.ingestion.local_output import CHUNKS_FOLDER, METADATA_FOLDER, PDF_FOLDER
 
-# Folders with the PDFs and their metadata (both written by index/download_documents.py)
+# Folders with the PDFs and their metadata (both written by ingestion/downloading/download_documents.py)
 PDF_DIR = PDF_FOLDER
 METADATA_DIR = METADATA_FOLDER
 
@@ -43,7 +43,7 @@ def chunk_document(meta: dict) -> int:
         text = clean(page.extract_text())
         pieces = cut(text, CHUNK_SIZE, OVERLAP)
         # Metadata needed for citations (document, version, page) and the grader (family_id).
-        # Field names match processing/chunks.py.
+        # Field names match ingestion/models/chunks.py.
         for number, piece in enumerate(pieces, start=1):
             all_chunks.append({
                 "chunk_id": f"{meta['id']}#p{page_number}-{number}",

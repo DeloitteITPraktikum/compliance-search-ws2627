@@ -18,7 +18,7 @@ from compliance_search.clients.clients_config import (
     loadDatabaseApiSettings,
     loadDocumentApiSettings,
 )
-from compliance_search.index.update_chunks_in_memory import updateChunksInMemory
+from compliance_search.ingestion.sync.update_chunks_in_memory import updateChunksInMemory
 
 DOCUMENTS_TABLE = "documents"
 

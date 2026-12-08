@@ -1,28 +1,28 @@
 import time
 from collections.abc import Iterable
 
-from compliance_search.processing.document_types import get_document_type
-from compliance_search.processing.parsing.annex_detection import detect_annexes
-from compliance_search.processing.parsing.article_detection import detect_articles
-from compliance_search.processing.parsing.build_lines import build_lines
-from compliance_search.processing.parsing.parse_pdf import parse_pdf
-from compliance_search.processing.parsing.recital_detection import detect_recitals
-from compliance_search.processing.parsing.save_json import save_jsonl
-from compliance_search.processing.parsing.run_report import (
+from compliance_search.ingestion.models.document_types import get_document_type
+from compliance_search.ingestion.parsing.annex_detection import detect_annexes
+from compliance_search.ingestion.parsing.article_detection import detect_articles
+from compliance_search.ingestion.parsing.build_lines import build_lines
+from compliance_search.ingestion.parsing.parse_pdf import parse_pdf
+from compliance_search.ingestion.parsing.recital_detection import detect_recitals
+from compliance_search.ingestion.parsing.save_json import save_jsonl
+from compliance_search.ingestion.run_report import (
     RunStats,
     print_document,
     print_failure,
     print_start,
     print_summary,
 )
-from compliance_search.processing.parsing.section_detection import detect_sections
-from compliance_search.processing.parsing.trim_lines import trim_lines
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.parsing.section_detection import detect_sections
+from compliance_search.ingestion.parsing.trim_lines import trim_lines
+from compliance_search.ingestion.models.sections import SectionLine
 from compliance_search.models import ParsedDocument, DownloadedDocument
-from compliance_search.local_output import METADATA_FOLDER, PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.local_output import METADATA_FOLDER, PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
 
 # Run by hand, the parser reads out/pdfs/<doc_type>/ (written by
-# index/download_documents.py) and writes out/parsed/ (see local_output.py).
+# ingestion/downloading/download_documents.py) and writes out/parsed/ (see ingestion/local_output.py).
 # Parse only the doc types that section_detection has rules for.
 # Other doc types come later.
 SOURCE_ROOT = PDF_FOLDER

@@ -14,8 +14,8 @@ The rules are described in section-detection.md.
 import re
 from dataclasses import dataclass
 
-from compliance_search.processing.document_types import DocumentType
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.models.document_types import DocumentType
+from compliance_search.ingestion.models.sections import SectionLine
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,7 @@ citations can still point to the original legal unit.
 """
 from dataclasses import dataclass
 
-from compliance_search.processing.chunking.group_units import Unit
+from compliance_search.ingestion.chunking.group_units import Unit
 
 
 DEFAULT_MAX_CHARS = 4000
