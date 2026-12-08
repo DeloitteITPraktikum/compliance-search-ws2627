@@ -12,6 +12,7 @@ download ──► parse ──► chunk ──► index
 | `parsing/` | Parse each PDF with Docling into elements in reading order |
 | `chunking/` | Cut the elements into chunks (one per article, recital or annex unit) |
 | `indexing/` | Embed the chunks and store them in the Supabase table `chunks` |
+| `verification/` | Check the chunks and compare them with the PDF by eye. Not a pipeline step: nothing here changes the data |
 | `sync/` | The nightly job: sync the documents from the document API, then run the four steps in memory |
 | `models/` | Data models of the pipeline. `Chunk` is shared with the query side and lives in `compliance_search/models.py` |
 
@@ -61,6 +62,28 @@ A document that fails a step is reported and skipped, and its output from an ear
 
 Parsing with Docling is slow. After a chunker change, rerun only step 3.
 
+## View and verify the output
+
+Run these after step 3, before you store anything.
+
+**Check the chunks automatically.** Prints the units and the largest chunk per document, then every problem it finds: duplicate chunk IDs, labels the grader cannot read, leftover soft hyphens or amendment markers, empty texts. It exits with code 1 if there is a problem.
+
+```bash
+uv run --project backend python -m compliance_search.ingestion.verification.check_chunks
+```
+
+**Compare the chunks with the PDF, one document.** Writes `out/verify/<id>/compare.html`: the PDF pages on the left, their chunks on the right. A click on a chunk's page badge, or on the chunk in *Whole Document* mode, opens the page where it starts. Open it in the browser straight from disk. Without arguments it shows `32024R2956_EN`: the PDF from `docs/analysis/unlabled-pdfs/implementing_regulation/`, the chunks from `out/chunks/`.
+
+```bash
+uv run --project backend python -m compliance_search.ingestion.verification.verify_viewer --pdf out/pdfs/<doc_type>/<id>.pdf --chunks out/chunks/<id>Chunks.jsonl --out-dir out/verify/<id>
+```
+
+**Compare any active document, interactively.** Starts a local server at http://127.0.0.1:8765. Pick a document, and it is downloaded, parsed and chunked on the spot. Its *Pipeline* tab shows the trace: every Docling element with its section and its unit and chunks, or why it was dropped, and the decisions that fired on it, filterable by section, result and decision. It reads `setup/.env` itself and needs `SUPABASE_API_KEY` (or `GATEWAY_KEY` for the document API).
+
+```bash
+uv run --project backend python -m compliance_search.ingestion.verification.verify_server
+```
+
 ## How parsing and chunking work
 
 **Parsing** (`parsing/parser.py` shows the steps in order). Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling, sideways pages are turned upright; afterwards, headings that Docling took for a page header and letter-spaced headings are repaired. The settings are in `parsing/docling_settings.py`. Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables also have their rows and columns), described in `parsing/elements.py`. On its first run Docling downloads its layout and table models.
@@ -80,7 +103,8 @@ out/
 ├── pdfs/<doc_type>/<id>.pdf                       step 1
 ├── metadata/<id>.json                             step 1
 ├── parsed/docling/<doc_type>/<id>/elements.jsonl  step 2
-└── chunks/<id>Chunks.jsonl                        step 3
+├── chunks/<id>Chunks.jsonl                        step 3
+└── verify/<id>/                                   viewer and server
 ```
 
 `out/` is in `.gitignore`. Everything in it is generated and can be deleted at any time. The folders are set in `local_output.py`.
