@@ -1,5 +1,5 @@
 # The workflow name is displayed in the GitHub Actions overview.
-name: Synchronize documents from the Document API to the Database
+name: Refresh search data (documents and chunks in Supabase)
 
 # Define the events that may start this workflow.
 on:
@@ -8,7 +8,7 @@ on:
   schedule:
     - cron: "0 0 * * *"
 
-  # Allows a sync to be started manually from Actions -> sync -> Run workflow.
+  # Allows a sync to be started manually from Actions -> Refresh search data -> Run workflow.
   workflow_dispatch:
 
 # Grant only the repository permissions required by this workflow.
@@ -21,13 +21,13 @@ permissions:
 
 # Prevent multiple synchronization jobs from running simultaneously.
 concurrency:
-  group: document-sync
+  group: refresh-search-data
 
   # false means an already running sync is not canceled when another run starts.
   cancel-in-progress: false
 
 jobs:
-  document_sync:
+  refresh_search_data:
     # Each run uses a fresh Ubuntu runner hosted by GitHub.
     runs-on: ubuntu-latest
 
@@ -46,7 +46,7 @@ jobs:
         # uv creates the project environment and installs the locked dependencies.
         uses: astral-sh/setup-uv@v6
 
-      - name: Run document sync
+      - name: Refresh search data
         env:
           # Public address of the document API.
           DOCS_URL: https://tud-docs.pgoell.com
@@ -97,14 +97,14 @@ jobs:
           set -euo pipefail
 
           # Reuse one open issue for repeated failures instead of creating duplicates.
-          title="Document sync failed"
-          body="The document sync failed. Logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          title="Search data refresh failed"
+          body="The search data refresh failed. Logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           issue_number="$(gh issue list \
             --state open \
-            --search 'in:title "Document sync failed"' \
+            --search 'in:title "Search data refresh failed"' \
             --limit 100 \
             --json number,title \
-            --jq '.[] | select(.title == "Document sync failed") | .number' | head -n 1)"
+            --jq '.[] | select(.title == "Search data refresh failed") | .number' | head -n 1)"
 
           if [[ -n "$issue_number" ]]; then
             gh issue comment "$issue_number" --body "$body"
