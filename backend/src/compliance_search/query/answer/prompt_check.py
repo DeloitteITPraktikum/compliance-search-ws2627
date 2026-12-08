@@ -2,7 +2,7 @@
 
 import json
 
-from compliance_search.answer.prompts import REFUSAL_DE, REFUSAL_EN, SYSTEM_PROMPT, build_user_message
+from compliance_search.query.answer.prompts import REFUSAL_DE, REFUSAL_EN, SYSTEM_PROMPT, build_user_message
 from compliance_search.clients.clients_config import loadLlmSettings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.openai.llm_api import sendPrompt

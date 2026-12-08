@@ -6,7 +6,7 @@ in Supabase, hier wird sie nur über die REST-API aufgerufen.
 
 Zum Ausprobieren mit einer Frage:
 
-    uv run --env-file setup/.env --project backend python backend/src/compliance_search/retrieval/vector_search.py "Deine Frage"
+    uv run --env-file setup/.env --project backend python backend/src/compliance_search/query/retrieval/vector_search.py "Deine Frage"
 """
 import sys
 from typing import Sequence

@@ -9,7 +9,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from compliance_search.answer.placeholder import answer_question
+from compliance_search.query.answer.placeholder import answer_question
 from compliance_search.models import AskRequest, AskResponse
 
 logger = logging.getLogger(__name__)

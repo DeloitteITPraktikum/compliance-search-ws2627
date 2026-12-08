@@ -1,7 +1,7 @@
 """First answer flow using the question embedding API."""
 
 from compliance_search.models import AskResponse, Citation, RetrievedPassage
-from compliance_search.question.question_retrieval import retrieve_question
+from compliance_search.query.question.question_retrieval import retrieve_question
 from compliance_search.clients.openai.embedding_api import createEmbedding
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 

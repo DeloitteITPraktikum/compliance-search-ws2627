@@ -34,13 +34,13 @@ Die `.env`-Datei enthält vertrauliche Zugangsdaten und darf nicht committed wer
 Aus dem Verzeichnis `backend` kann der Konsolenablauf mit folgendem Befehl gestartet werden:
 
 ```powershell
-uv run --env-file "../setup/.env" python -m compliance_search.answer.firstanswer
+uv run --env-file "../setup/.env" python -m compliance_search.query.answer.firstanswer
 ```
 
 Falls die relative Pfadangabe in der lokalen Umgebung nicht funktioniert, kann ein absoluter Pfad verwendet werden:
 
 ```powershell
-uv run --env-file "C:/Users/<Benutzername>/source/repos/<Repository>/setup/.env" python -m compliance_search.answer.firstanswer
+uv run --env-file "C:/Users/<Benutzername>/source/repos/<Repository>/setup/.env" python -m compliance_search.query.answer.firstanswer
 ```
 
 Danach fragt das Programm zunächst nach der Sprache:
@@ -75,7 +75,7 @@ Die Verarbeitung besteht aktuell aus folgenden Schritten:
 1. `retrieve_question()` in `question/question_retrieval.py` liest Sprache und Frage aus der Konsole.
 2. Die Eingabe wird bereinigt. Ein abschließendes Fragezeichen wird entfernt.
 3. Die Frage wird als `AskRequest` aus `models.py` zurückgegeben. Dadurch wird die Frage als nichtleerer String validiert.
-4. `answer_from_terminal()` in `answer/firstanswer.py` übernimmt die Frage aus dem `AskRequest`.
+4. `answer_from_terminal()` in `query/answer/firstanswer.py` übernimmt die Frage aus dem `AskRequest`.
 5. `answer_question(question)` erstellt einen Embedding-Client.
 6. `createEmbedding(...)` sendet die Frage an die Embedding-API.
 7. Die API liefert einen Vektor mit 1024 Gleitkommawerten zurück.
@@ -133,7 +133,7 @@ Answer: Embedding für die Frage wurde erstellt und lautet [0.0123, -0.0841, ...
 Die Terminal-Abfrage kann auch aus einem anderen Python-Modul verwendet werden:
 
 ```python
-from compliance_search.answer.firstanswer import answer_from_terminal
+from compliance_search.query.answer.firstanswer import answer_from_terminal
 
 language, response = answer_from_terminal()
 
@@ -144,7 +144,7 @@ print(response.answer)
 Wenn die Frage bereits vorliegt, kann die Terminal-Abfrage übersprungen werden:
 
 ```python
-from compliance_search.answer.firstanswer import answer_question
+from compliance_search.query.answer.firstanswer import answer_question
 
 response = answer_question("Welche Anforderungen gelten für TLPT?")
 print(response.answer)
@@ -162,8 +162,8 @@ Die Werte `citations` und `retrieved` in `firstanswer.py` enthalten derzeit Beis
 2. die gefundenen Passagen an die Antwortgenerierung übergeben,
 3. die generierte Antwort mit den tatsächlichen Quellen in `AskResponse` eintragen.
 
-Die FastAPI-Anwendung verwendet derzeit noch den Platzhalter in `answer/placeholder.py`. Soll die API ebenfalls den Embedding-Ablauf verwenden, muss der Import in `api/app.py` auf `firstanswer` geändert werden:
+Die FastAPI-Anwendung verwendet derzeit noch den Platzhalter in `query/answer/placeholder.py`. Soll die API ebenfalls den Embedding-Ablauf verwenden, muss der Import in `api/app.py` auf `firstanswer` geändert werden:
 
 ```python
-from compliance_search.answer.firstanswer import answer_question
+from compliance_search.query.answer.firstanswer import answer_question
 ```
