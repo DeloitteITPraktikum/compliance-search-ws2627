@@ -1,8 +1,8 @@
 # Chunks
 
-The output of the chunker and the input of embedding and storage. One chunk is one citable unit (one recital, article, annex unit or guideline paragraph) or, if the unit is longer than 4,000 characters, one part of it. Why: [decision 0010](../decisions/0010-chunk-delegated-regulations-by-article.md).
+The output of the chunker and the input of embedding and storage. One chunk is one citable unit (one recital, article, annex unit, guideline paragraph, MaRisk module or BAIT/VAIT chapter) or, if the unit is longer than 4,000 characters, one part of it. Why: [decision 0010](../decisions/0010-chunk-delegated-regulations-by-article.md).
 
-Documents of doc_type `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated` and `guideline` are chunked. How the chunker works: [ingestion README](../../backend/src/compliance_search/ingestion/README.md#how-parsing-and-chunking-work).
+Documents of doc_type `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` and `circular` are chunked. How the chunker works: [ingestion README](../../backend/src/compliance_search/ingestion/README.md#how-parsing-and-chunking-work).
 
 ## Run it
 
@@ -27,8 +27,8 @@ Defined in `backend/src/compliance_search/models.py`.
 | `version` | `2024-10-23` | `version_date` from the document API |
 | `language` | `EN` | `DE` or `EN` |
 | `doc_type` | `delegated_regulation` | From the document API |
-| `unit_type` | `article` | `article`, `recital`, `annex` or `paragraph` (guidelines) |
-| `label` | `Article 5`, `Recital 12`, `Annex III`, `Annex I – C_01.00`, `Template EU OV1`, `Paragraph 75` | The citation label. `keys.normalize_article` reads it as `art:5`, `recital:12`, `annex:III`, `col:C_01.00`, `tpl:EU-OV1`, `para:75` |
+| `unit_type` | `article` | `article`, `recital`, `annex`, `paragraph` (guidelines), `module` (MaRisk) or `chapter` (BAIT, VAIT) |
+| `label` | `Article 5`, `Recital 12`, `Annex III`, `Annex I – C_01.00`, `Template EU OV1`, `Paragraph 75`, `AT 4.3.4`, `Chapter 4` | The citation label. `keys.normalize_article` reads it as `art:5`, `recital:12`, `annex:III`, `col:C_01.00`, `tpl:EU-OV1`, `para:75`, `AT 4.3.4`, `ch:4` |
 | `chunk_part`, `chunk_count` | `1`, `2` | Part of the unit and number of parts, for units longer than 4,000 characters |
 | `title` | `Time limits` | The article or annex title. `null` for recitals |
 | `headings` | `["CHAPTER I GENERAL PROVISIONS"]` | Grouping headings above the article (title, chapter, section), outermost first. Empty for recitals |

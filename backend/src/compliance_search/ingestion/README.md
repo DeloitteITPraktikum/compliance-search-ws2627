@@ -45,7 +45,7 @@ uv run --env-file setup/.env --project backend python -m compliance_search.inges
 uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.sync.update_chunks
 ```
 
-Both run the pipeline in memory and write no local files. The doc types `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated` and `guideline` (EBA guidelines) are parsed and chunked (`SUPPORTED_DOC_TYPES` in `downloading/download.py`); the others are skipped.
+Both run the pipeline in memory and write no local files. The doc types `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` (EBA guidelines) and `circular` (BaFin circulars: MaRisk, BAIT, VAIT) are parsed and chunked (`SUPPORTED_DOC_TYPES` in `downloading/download.py`); the others are skipped.
 
 ## Run the steps one by one
 
@@ -86,15 +86,15 @@ uv run --project backend python -m compliance_search.ingestion.verification.veri
 
 ## How parsing and chunking work
 
-**Parsing** (`parsing/parser.py` shows the steps in order). Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling, sideways pages are turned upright; afterwards, headings that Docling took for a page header and letter-spaced headings are repaired. The settings are in `parsing/docling_settings.py`. Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables also have their rows and columns), described in `parsing/elements.py`. On its first run Docling downloads its layout and table models.
+**Parsing** (`parsing/parser.py` shows the steps in order). Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling, sideways pages are turned upright and Acrobat watermarks are removed (`parsing/watermarks.py`; Docling would read their letters as text); afterwards, headings that Docling took for a page header and letter-spaced headings are repaired. The settings are in `parsing/docling_settings.py`. Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables also have their rows and columns), described in `parsing/elements.py`. On its first run Docling downloads its layout and table models.
 
 **Chunking** (`chunking/chunker.py` shows the steps in order):
 
-1. Cut the document into level-1 sections: header, citations, recitals, enacting terms, final formula, annexes (`chunking/sections.py`). EBA guidelines have their own sections; only the four numbered guideline sections are chunked.
-2. Build the citable units (`chunking/units/`): a recital, an article, an annex, an annex column such as `Annex I – C_01.00`, or an EU template such as `Template EU OV1`. In EBA guidelines, every numbered paragraph is a unit (`Paragraph 75`, `chunking/units/paragraphs.py`), with its points, text after a page break and tables. Tables stay Markdown tables, and table rows split over a page break are merged.
+1. Cut the document into level-1 sections: header, citations, recitals, enacting terms, final formula, annexes (`chunking/sections.py`). EBA guidelines have their own sections; only the four numbered guideline sections are chunked. BaFin circulars are told apart by their sections: a general and a special part (MaRisk) or numbered requirements (BAIT, VAIT).
+2. Build the citable units (`chunking/units/`): a recital, an article, an annex, an annex column such as `Annex I – C_01.00`, or an EU template such as `Template EU OV1`. In EBA guidelines, every numbered paragraph is a unit (`Paragraph 75`, `chunking/units/paragraphs.py`), with its points, text after a page break and tables. In BaFin circulars, every module is a unit in MaRisk (`AT 4.3.4`, with the modules above it as headings) and every chapter in BAIT and VAIT (`Chapter 4`), `chunking/units/circulars.py`. Tables stay Markdown tables, and table rows split over a page break are merged.
 3. Pack long units into chunks of at most 4,000 characters (`chunking/chunks.py`).
 
-Every chunk carries a label the grader can read (`Article 5`, `Recital 12`, `Annex III`, `Paragraph 75`), its headings and its pages. `trace_elements` in `chunking/chunker.py` records for every element its section, units and chunks, or why it was dropped, and the decisions that fired on it (`chunking/decisions.py`).
+Every chunk carries a label the grader can read (`Article 5`, `Recital 12`, `Annex III`, `Paragraph 75`, `AT 4.3.4`, `Chapter 4`), its headings and its pages. `trace_elements` in `chunking/chunker.py` records for every element its section, units and chunks, or why it was dropped, and the decisions that fired on it (`chunking/decisions.py`).
 
 ## The `out/` folder
 
