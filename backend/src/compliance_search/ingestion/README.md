@@ -9,11 +9,11 @@ download ──► parse ──► chunk ──► index
 | Folder | Step |
 |---|---|
 | `downloading/` | Load the active documents and their PDFs from Supabase |
-| `parsing/` | Read each PDF with pypdf, build lines, and label them with their section, article, recital or annex. `parsing/docling/` is a second parser that is run by hand so far (see below) |
-| `chunking/` | Group the labelled lines into units (article, recital, annex) and cut them into chunks |
+| `parsing/` | Parse each PDF with Docling into elements in reading order |
+| `chunking/` | Cut the elements into chunks (one per article, recital or annex unit) |
 | `indexing/` | Embed the chunks and store them in the Supabase table `chunks` |
 | `sync/` | The nightly job: sync the documents from the document API, then run the four steps in memory |
-| `models/` | Data models of the pipeline: `Chunk`, `SectionLine` and the document types |
+| `models/` | Data models of the pipeline. `Chunk` is shared with the query side and lives in `compliance_search/models.py` |
 
 Each module's docstring has the details.
 
@@ -44,7 +44,7 @@ uv run --env-file setup/.env --project backend python -m compliance_search.inges
 uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.sync.update_chunks
 ```
 
-Both run the pipeline in memory and write no local files. Only the doc types `regulation` and `delegated_regulation` are parsed and chunked so far (`SUPPORTED_DOC_TYPES` in `downloading/download.py`).
+Both run the pipeline in memory and write no local files. The doc types `regulation`, `delegated_regulation`, `implementing_regulation` and `consolidated` are parsed and chunked (`SUPPORTED_DOC_TYPES` in `downloading/download.py`); the others are skipped.
 
 ## Run the steps one by one
 
@@ -53,35 +53,25 @@ To test a step and look at its output, run the steps by hand. Each step writes i
 | # | Step | Command | Reads | Writes |
 |---|---|---|---|---|
 | 1 | Download | `uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.downloading.download` | Supabase | `out/pdfs/`, `out/metadata/` |
-| 2 | Parse | `uv run --project backend python -m compliance_search.ingestion.parsing.main` | `out/pdfs/`, `out/metadata/` | `out/parsed/` |
-| 3 | Chunk | `uv run --project backend python -m compliance_search.ingestion.chunking.main` | `out/parsed/`, `out/metadata/` | `out/chunks/` |
+| 2 | Parse | `uv run --project backend python -m compliance_search.ingestion.parsing.main` | `out/pdfs/` | `out/parsed/docling/` |
+| 3 | Chunk | `uv run --project backend python -m compliance_search.ingestion.chunking.main` | `out/parsed/docling/`, `out/metadata/` | `out/chunks/` |
 | 4 | Index | `uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.indexing.store_chunks` | `out/chunks/` | **Supabase `chunks` (live)** |
 
 A document that fails a step is reported and skipped, and its output from an earlier run is deleted, so the next step does not use stale files.
 
-> [!NOTE]
-> Step 2 currently fails for every PDF: `parsing/main.py` passes a file path to `parse_pdf`, which expects the PDF bytes. The nightly job is not affected, it passes the bytes. The two failing tests in `tests/test_parse_pdf.py` have the same cause.
+Parsing with Docling is slow. After a chunker change, rerun only step 3.
 
-**Trivial chunking, for comparison.** Cuts the text of every downloaded PDF (`out/metadata/` and `out/pdfs/`) into pieces of 2,000 characters with 200 characters overlap, without parsing. It writes `out/chunks/trivial/`, which step 4 does not read.
+## How parsing and chunking work
 
-```bash
-uv run --project backend python -m compliance_search.ingestion.chunking.trivial_chunking
-```
+**Parsing** (`parsing/parser.py` shows the steps in order). Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling, sideways pages are turned upright; afterwards, headings that Docling took for a page header and letter-spaced headings are repaired. The settings are in `parsing/docling_settings.py`. Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables also have their rows and columns), described in `parsing/elements.py`. On its first run Docling downloads its layout and table models.
 
-## Parse with Docling (by hand)
+**Chunking** (`chunking/chunker.py` shows the steps in order):
 
-`parsing/docling/` is a second parser next to the line-based one. Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling, sideways pages are turned upright; afterwards, headings that Docling took for a page header and letter-spaced headings are repaired. The settings are in `parsing/docling/docling_settings.py`, the steps in `parsing/docling/parser.py`.
+1. Cut the document into level-1 sections: header, citations, recitals, enacting terms, final formula, annexes (`chunking/sections.py`).
+2. Build the citable units (`chunking/units/`): a recital, an article, an annex, an annex column such as `Annex I – C_01.00`, or an EU template such as `Template EU OV1`. Tables stay Markdown tables, and table rows split over a page break are merged.
+3. Pack long units into chunks of at most 4,000 characters (`chunking/chunks.py`).
 
-It parses every PDF in `out/pdfs/` (any doc type) and writes one element file per document:
-
-```bash
-uv run --project backend python -m compliance_search.ingestion.parsing.docling.main
-```
-
-Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables also have their rows and columns). The fields are described in `parsing/docling/elements.py`.
-
-> [!NOTE]
-> The Docling parser is not part of the nightly refresh or of steps 2 to 4 yet: the chunker cannot read elements so far. On its first run Docling downloads its layout and table models.
+Every chunk carries a label the grader can read (`Article 5`, `Recital 12`, `Annex III`), its headings and its pages. `trace_elements` in `chunking/chunker.py` records for every element its section, units and chunks, or why it was dropped, and the decisions that fired on it (`chunking/decisions.py`).
 
 ## The `out/` folder
 
@@ -89,10 +79,8 @@ Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element 
 out/
 ├── pdfs/<doc_type>/<id>.pdf                       step 1
 ├── metadata/<id>.json                             step 1
-├── parsed/<id>LinesParsed.jsonl                   step 2
-│   └── docling/<doc_type>/<id>/elements.jsonl     Docling parser
+├── parsed/docling/<doc_type>/<id>/elements.jsonl  step 2
 └── chunks/<id>Chunks.jsonl                        step 3
-    └── trivial/<id>TrivialChunks.jsonl            trivial chunking
 ```
 
 `out/` is in `.gitignore`. Everything in it is generated and can be deleted at any time. The folders are set in `local_output.py`.
