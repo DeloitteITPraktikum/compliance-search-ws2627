@@ -4,7 +4,7 @@ from compliance_search.processing.parsing.parse_pdf import parse_pdf
 
 # A short delegated regulation (5 pages)
 PDF_PATH = (Path(__file__).resolve().parents[2]
-            / "docs" / "analysis" / "unlabled-pdfs" / "32025R0301_EN.pdf")
+            / "docs" / "analysis" / "unlabled-pdfs" / "delegated_regulation" / "32025R0301_EN.pdf")
 
 
 def test_every_fragment_has_a_positive_font_size():
