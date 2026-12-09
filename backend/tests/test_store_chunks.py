@@ -41,7 +41,7 @@ class FakeDatabase:
             rows = [{"id": documentId, "status": status} for documentId, status in self.documents.items()]
         else:
             rows = [
-                {"chunk_id": chunk.chunk_id, "document_id": chunk.document_id, "text_hash": chunk.text_hash}
+                {"chunk_id": chunk.chunk_id, "document_id": chunk.document_id, "text_hash": chunk.text_hash, "chunker_version": chunk.chunker_version}
                 for chunk in self.chunks.values()
             ]
         return rows[offset:offset + limit]
@@ -179,3 +179,62 @@ def test_stored_rows_are_read_page_by_page(monkeypatch):
     useFakes(monkeypatch, database)
 
     assert len(store_chunks.loadDocumentStatuses(None, URL)) == 2500
+
+
+def test_changed_chunker_version_updates_unchanged_text(monkeypatch):
+    old = makeChunk()
+    new = old.model_copy(update={"chunker_version": "3"})
+
+    database = FakeDatabase(
+        documents={old.document_id: "active"},
+        chunks=[old],
+    )
+    useFakes(monkeypatch, database)
+
+    report = run([new])
+
+    assert report["documents_updated"] == 1
+    assert database.chunks[old.chunk_id].chunker_version == "3"
+
+
+def test_inactive_chunks_removed_without_new_chunks(monkeypatch):
+    database = FakeDatabase(
+        documents={
+            "DELETED_EN": "deleted",
+            "OLD_EN": "superseded",
+            "REPEALED_EN": "repealed",
+        },
+        chunks=[
+            makeChunk(documentId="DELETED_EN"),
+            makeChunk(documentId="OLD_EN"),
+            makeChunk(documentId="REPEALED_EN"),
+        ],
+    )
+    useFakes(monkeypatch, database)
+
+    report = run([])
+
+    assert database.chunks == {}
+    assert report["documents_removed"] == 3
+
+
+def test_successful_document_ids_exclude_failed_documents(monkeypatch):
+    database = FakeDatabase(
+        documents={"GOOD_EN": "active", "BAD_EN": "active"},
+        failFor="BAD_EN",
+    )
+    useFakes(monkeypatch, database)
+
+    successful = set()
+
+    report = store_chunks.updateAllChunks(
+        None, URL, None,
+        [
+            makeChunk(documentId="GOOD_EN"),
+            makeChunk(documentId="BAD_EN"),
+        ],
+        successfulDocumentIds=successful,
+    )
+
+    assert successful == {"GOOD_EN"}
+    assert report["documents_failed"] == 1

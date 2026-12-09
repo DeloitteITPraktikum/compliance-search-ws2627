@@ -117,13 +117,13 @@ def loadDocumentStatuses(session: requests.Session, supabaseUrl: str) -> dict[st
 
 
 def loadStoredChunks(session: requests.Session, supabaseUrl: str) -> dict[str, dict[str, str]]:
-    """Return document_id and text_hash of every stored chunk, keyed by chunk_id."""
-    rows = loadAllRows(session, supabaseUrl, CHUNKS_TABLE, "chunk_id,document_id,text_hash")
+    """Return document_id, text_hash and chunker_version of every stored chunk, keyed by chunk_id."""
+    rows = loadAllRows(session, supabaseUrl, CHUNKS_TABLE, "chunk_id,document_id,text_hash,chunker_version")
     return {row["chunk_id"]: row for row in rows}
 
 
 def selectChunksToStore(chunks: list[Chunk], stored: dict[str, dict[str, str]]) -> list[Chunk]:
-    """Keep only chunks that are new or whose text changed.
+    """Keep new chunks and chunks whose text or version changed.
 
     Args:
         chunks: Chunks read from out/chunks/.
@@ -134,7 +134,11 @@ def selectChunksToStore(chunks: list[Chunk], stored: dict[str, dict[str, str]]) 
     """
     return [
         chunk for chunk in chunks
-        if stored.get(chunk.chunk_id, {}).get("text_hash") != chunk.text_hash
+        if (
+            stored.get(chunk.chunk_id, {}).get("text_hash") != chunk.text_hash
+            or stored.get(chunk.chunk_id, {}).get("chunker_version")
+            != chunk.chunker_version
+        )
     ]
 
 
@@ -222,6 +226,8 @@ def updateAllChunks(
     supabaseUrl: str,
     embeddingClient: Any,
     chunks: Iterable[Chunk],
+    *,
+    successfulDocumentIds: set[str] | None = None,
 ) -> dict[str, int]:
     """Update the table chunks for all documents.
 
@@ -275,6 +281,8 @@ def updateAllChunks(
             report["documents_failed"] += 1
             print(f"ERROR: could not update {documentId}, its old chunks are kept: {error}")
             continue
+        if successfulDocumentIds is not None:
+            successfulDocumentIds.add(documentId)
         if result["stored"] or result["removed"]:
             report["documents_updated"] += 1
             report["chunks_stored"] += result["stored"]

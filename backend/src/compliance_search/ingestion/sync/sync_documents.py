@@ -53,6 +53,8 @@ def syncDocuments(
             )
 
             row = dict(remoteMetadata)
+
+            row.pop("indexed_fingerprint", None)
             row["last_synced_at"] = datetime.now(timezone.utc).isoformat()
             insertTableRow(
                 databaseSession,
@@ -103,6 +105,8 @@ def syncDocuments(
             skipped += 1
 
         row: dict[str, Any] = dict(remoteMetadata)
+
+        row.pop("indexed_fingerprint", None)
         row["last_synced_at"] = datetime.now(timezone.utc).isoformat()
         insertTableRow(
             databaseSession,
