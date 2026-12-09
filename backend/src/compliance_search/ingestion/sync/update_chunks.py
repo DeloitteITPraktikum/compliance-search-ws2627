@@ -89,7 +89,7 @@ def updateChunks(
         supabaseUrl,
     )
 
-    # Parse PDFs into SectionLine objects.
+    # Parse PDFs with Docling into elements in reading order.
     parsedDocuments = parseDocuments(
         documents,
     )

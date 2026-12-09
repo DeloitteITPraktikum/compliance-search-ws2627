@@ -1,13 +1,20 @@
+"""Parse PDFs with Docling: PDF -> elements in reading order.
+
+The nightly sync parses in memory with parseDocuments (ingestion/sync/update_chunks.py).
+Run by hand, main() reads out/pdfs/<doc_type>/<id>.pdf (written by
+ingestion/downloading/download.py) and writes
+out/parsed/docling/<doc_type>/<id>/elements.jsonl, which chunking/main.py reads:
+
+    uv run --project backend python -m compliance_search.ingestion.parsing.main
+"""
+import json
 import time
 from collections.abc import Iterable
+from pathlib import Path
 
-from compliance_search.ingestion.models.document_types import get_document_type
-from compliance_search.ingestion.parsing.annex_detection import detect_annexes
-from compliance_search.ingestion.parsing.article_detection import detect_articles
-from compliance_search.ingestion.parsing.build_lines import build_lines
-from compliance_search.ingestion.parsing.parse_pdf import parse_pdf
-from compliance_search.ingestion.parsing.recital_detection import detect_recitals
-from compliance_search.ingestion.parsing.save_json import save_jsonl
+from compliance_search.ingestion.local_output import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
+from compliance_search.ingestion.parsing.parser import parse_pdf, parse_pdf_bytes
 from compliance_search.ingestion.run_report import (
     RunStats,
     print_document,
@@ -15,64 +22,48 @@ from compliance_search.ingestion.run_report import (
     print_start,
     print_summary,
 )
-from compliance_search.ingestion.parsing.section_detection import detect_sections
-from compliance_search.ingestion.parsing.trim_lines import trim_lines
-from compliance_search.ingestion.models.sections import SectionLine
-from compliance_search.models import ParsedDocument, DownloadedDocument
-from compliance_search.ingestion.local_output import METADATA_FOLDER, PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
 
-# Run by hand, the parser reads out/pdfs/<doc_type>/ (written by
-# ingestion/downloading/download.py) and writes out/parsed/ (see ingestion/local_output.py).
-# Parse only the doc types that section_detection has rules for.
-# Other doc types come later.
+# The doc types the Docling chunker (chunking/chunker.py) supports
+SOURCE_DOC_TYPES = [
+    "regulation", "delegated_regulation", "implementing_regulation", "consolidated", "guideline", "circular",
+]
+
 SOURCE_ROOT = PDF_FOLDER
-SOURCE_DOC_TYPES = ["delegated_regulation", "regulation"]
-
-OUTPUT_FOLDER = PARSED_FOLDER
-
-# Every regulation and delegated regulation has these sections. If a start
-# phrase is not found, its section is missing and the document must fail.
-REQUIRED_SECTIONS = ["citations", "recitals", "enacting_formula", "enacting_terms", "final_formula"]
+OUTPUT_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl
 
 
-def check_lines(lines: list[SectionLine]) -> None:
-    """Raise a ValueError if a required section or every article is missing."""
-    found = {line.section_type for line in lines}
-    missing = [section for section in REQUIRED_SECTIONS if section not in found]
-    if missing:
-        raise ValueError(f"sections not found: {', '.join(missing)}")
-    if not any(line.article for line in lines):
-        raise ValueError("no articles found")
+def elements_path(doc_type: str, document_id: str) -> Path:
+    """Where main() writes the elements of a document and chunking/main.py reads them."""
+    return OUTPUT_FOLDER / doc_type / document_id / "elements.jsonl"
+
+
+def write_elements(elements: list[dict], out_path: Path) -> None:
+    """Write the elements to out_path, one JSON object per line."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8") as f:
+        for el in elements:
+            f.write(json.dumps(el, ensure_ascii=False) + "\n")
+
 
 def parseDocument(document: DownloadedDocument) -> ParsedDocument:
-    """Parse a downloaded document completly in memory"""
-    metadata = document.metadata
-    document_type = metadata["doc_type"]
+    """Parse a downloaded document completely in memory."""
+    elements = parse_pdf_bytes(document.pdf_bytes)
+    if not elements:
+        raise ValueError("Docling found no text")
+    return ParsedDocument(metadata=document.metadata, elements=elements)
 
-    fragments = parse_pdf(document.pdf_bytes) # extract all text fragments
-    unlabled_lines = build_lines(fragments)
-    trimmed_lines = trim_lines(unlabled_lines) # drop running headers and footers
-
-    labeled_lines = detect_sections(trimmed_lines, document_type=document_type)
-    labeled_lines = detect_annexes(labeled_lines)
-    labeled_lines = detect_articles(labeled_lines)
-    labeled_lines = detect_recitals(labeled_lines)
-    check_lines(labeled_lines)
-
-    return ParsedDocument(metadata=metadata, lines=labeled_lines)
 
 def parseDocuments(documents: Iterable[DownloadedDocument]) -> Iterable[ParsedDocument]:
-    """Parse downloaded documents and yield the parsed results."""
+    """Parse downloaded documents and yield the parsed results; a failing document is reported and skipped."""
     for document in documents:
         try:
             yield parseDocument(document)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - report the document and go on with the next one
             documentId = document.metadata.get("id", "<unknown>")
             print(f"ERROR: could not parse {documentId}: {error}")
 
 
 def main() -> None:
-
     pdf_files = sorted(
         pdf_path
         for doc_type in SOURCE_DOC_TYPES
@@ -82,33 +73,23 @@ def main() -> None:
 
     run = RunStats(total=len(pdf_files))
     for number, pdf_path in enumerate(pdf_files, start=1):
-        document_id = pdf_path.stem #take name from the front of file name
+        document_id = pdf_path.stem
+        doc_type = pdf_path.relative_to(SOURCE_ROOT).parts[0]
+        output = elements_path(doc_type, document_id)
         start = time.perf_counter()
         try:
-            document_type = get_document_type(document_id, METADATA_FOLDER)
-            fragments = parse_pdf(pdf_path) # extract all text fragments
-            unlabeled_lines = build_lines(fragments)
-            trimmed_lines = trim_lines(unlabeled_lines) # drop running headers and footers
-            labeled_lines = detect_sections(trimmed_lines, document_type=document_type)
-            labeled_lines = detect_annexes(labeled_lines)
-            labeled_lines = detect_articles(labeled_lines)
-            labeled_lines = detect_recitals(labeled_lines)
-            check_lines(labeled_lines)
-
-            save_jsonl(
-                document_id=document_id,
-                lines=labeled_lines,
-                output_folder=OUTPUT_FOLDER,
-            )
-
-            print_document(run, number, document_id, fragments, labeled_lines, start)
-
-        except Exception as exc:
+            elements = parse_pdf(pdf_path)
+            if not elements:
+                raise ValueError("Docling found no text")
+            write_elements(elements, output)
+            print_document(run, number, document_id, elements, start)
+        except Exception as exc:  # noqa: BLE001 - report the document and go on with the next one
             print_failure(run, number, document_id, exc)
-            # Delete the output of an earlier run, so chunking does not use stale lines
-            (OUTPUT_FOLDER / f"{document_id}LinesParsed.jsonl").unlink(missing_ok=True)
+            # Delete the output of an earlier run, so chunking does not use stale elements
+            output.unlink(missing_ok=True)
 
     print_summary(run)
+
 
 if __name__ == "__main__":
     main()

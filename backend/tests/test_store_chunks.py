@@ -1,7 +1,7 @@
 import requests
 
 from compliance_search.ingestion.indexing import store_chunks
-from compliance_search.ingestion.models.chunks import Chunk
+from compliance_search.models import Chunk
 
 URL = "https://example.supabase.co"
 

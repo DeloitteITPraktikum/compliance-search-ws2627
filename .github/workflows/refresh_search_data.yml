@@ -32,8 +32,10 @@ jobs:
     runs-on: ubuntu-latest
 
 
-    # Stop the complete job if synchronization takes longer than 30 minutes.
-    timeout-minutes: 30
+    # Stop the complete job if synchronization takes longer than 120 minutes.
+    # Docling parses every active PDF on the CPU each night; a long consolidated text
+    # (e.g. the CRR with several hundred pages) can take well over 30 minutes.
+    timeout-minutes: 120
 
     steps:
       - name: Check out the repo
@@ -45,6 +47,20 @@ jobs:
         # Install uv and make it available in subsequent workflow steps.
         # uv creates the project environment and installs the locked dependencies.
         uses: astral-sh/setup-uv@v6
+        with:
+          # Keep downloaded packages (Docling pulls in torch) between runs.
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Cache the Docling models
+        # Docling downloads its layout and table models from Hugging Face on
+        # the first run. Keep them between runs instead of downloading them
+        # every night; a new uv.lock (new Docling version) starts a new cache.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: docling-models-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
+          restore-keys: docling-models-${{ runner.os }}-
 
       - name: Refresh search data
         env:

@@ -9,5 +9,5 @@ Steps only. Link to [explanation](../explanation/) for the why and to [reference
 |---|---|
 | [Git-Spickzettel](git-spickzettel.md) (German) | Take a ticket from branch to merged pull request, run code with uv, and fix the common Git mistakes |
 | [Deploy Backend on Render](deploy-backend-render.md) | DEL-59: Backend Aufsetzen |
-| [Ingestion pipeline](../../backend/src/compliance_search/ingestion/README.md) | Refresh the search data, and run each pipeline step by hand |
+| [Ingestion pipeline](../../backend/src/compliance_search/ingestion/README.md) | Refresh the search data, and run, check and view each pipeline step by hand |
 

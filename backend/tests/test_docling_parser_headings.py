@@ -1,7 +1,7 @@
-"""Heading rescue and letter-spacing repair of the Docling parser (parsing/docling/headings.py)."""
+"""Heading rescue and letter-spacing repair of the Docling parser (parsing/headings.py)."""
 import pytest
 
-from compliance_search.ingestion.parsing.docling import headings
+from compliance_search.ingestion.parsing import headings
 
 
 # Are the five consolidated grouping levels, an inserted PART and an amendment marker in front all rescued?

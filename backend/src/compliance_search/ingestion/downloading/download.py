@@ -30,7 +30,7 @@ from collections.abc import Iterable
 from typing import Any
 from dataclasses import dataclass
 import requests
-from compliance_search.models import DownloadedDocument
+from compliance_search.ingestion.models.documents import DownloadedDocument
 from compliance_search.clients.rest.database_api import downloadPdf, searchTableRows
 from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
@@ -40,8 +40,12 @@ DOCUMENTS_TABLE = "documents"
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
 SUPPORTED_DOC_TYPES = frozenset(
     {
-        "delegated_regulation",
         "regulation",
+        "delegated_regulation",
+        "implementing_regulation",
+        "consolidated",
+        "guideline",
+        "circular",
     }
 )
 
@@ -143,6 +147,30 @@ def saveDocumentsLocally(session: requests.Session, supabaseUrl: str) -> dict[st
     }
 
 
+def fetchActiveDocuments(session: requests.Session, supabaseUrl: str) -> Iterable[DownloadedDocument]:
+    """Yield every active document of a supported doc type with its PDF bytes, without writing to disk.
+
+    Args:
+        session: Authenticated Supabase session.
+        supabaseUrl: Supabase project URL.
+
+    Yields:
+        DownloadedDocument containing metadata and PDF bytes.
+    """
+    activeDocuments = loadActiveDocuments(session, supabaseUrl)
+
+    for metadata in activeDocuments:
+        documentType = metadata.get("doc_type")
+        if documentType not in SUPPORTED_DOC_TYPES:
+            print(f"WARNING: skipping unsupported document type {documentType} for {metadata['id']}")
+            continue
+        try:
+            pdfBytes = downloadPdf(session, supabaseUrl, metadata["id"])
+            yield DownloadedDocument(metadata=metadata, pdf_bytes=pdfBytes)
+        except Exception as error:
+            print(f"ERROR: could not download {metadata['id']}: {error}")
+
+
 def main() -> int:
     settings = loadDatabaseApiSettings()
     supabaseUrl = settings.supabaseUrl
@@ -159,27 +187,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-def fetchActiveDocuments(session: requests.Session, supabaseUrl: str) -> Iterable [DownloadedDocument]:
-    """Load all active documents and yield them as in-memory objects.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Supabase project URL.
-
-    Yields:
-        DownloadedDocument containing metadata and PDF bytes.
-    """
-    
-    activeDocuments = loadActiveDocuments(session, supabaseUrl)
-    
-    for metadata in activeDocuments:
-        documentType = metadata.get("doc_type")
-        if documentType not in SUPPORTED_DOC_TYPES:
-            print(f"WARNING: skipping unsupported document type {documentType} for {metadata['id']}")
-            continue
-        try:
-            pdfBytes = downloadPdf(session, supabaseUrl, metadata["id"])
-            yield DownloadedDocument(metadata=metadata, pdf_bytes=pdfBytes)
-        except Exception as error:
-            print(f"ERROR: could not download {metadata['id']}: {error}")
