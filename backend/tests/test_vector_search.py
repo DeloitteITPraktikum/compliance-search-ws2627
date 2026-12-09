@@ -2,8 +2,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from compliance_search.retrieval import vector_search
-from compliance_search.retrieval.vector_search import searchSimilarChunks
+from compliance_search.query.retrieval import vector_search
+from compliance_search.query.retrieval.vector_search import searchSimilarChunks
 
 SUPABASE_URL = "https://test.supabase.co/"
 

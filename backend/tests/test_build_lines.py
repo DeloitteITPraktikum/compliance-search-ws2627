@@ -1,5 +1,5 @@
-from compliance_search.processing.parsing.build_lines import build_lines
-from compliance_search.processing.sections import TextFragment
+from compliance_search.ingestion.parsing.build_lines import build_lines
+from compliance_search.ingestion.models.sections import TextFragment
 
 
 def fragment(x, y, text):

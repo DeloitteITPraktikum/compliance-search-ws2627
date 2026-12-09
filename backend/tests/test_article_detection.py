@@ -1,5 +1,5 @@
-from compliance_search.processing.parsing.article_detection import detect_articles
-from compliance_search.processing.sections import SectionLine
+from compliance_search.ingestion.parsing.article_detection import detect_articles
+from compliance_search.ingestion.models.sections import SectionLine
 
 
 def line(text, section_type="enacting_terms"):

@@ -9,15 +9,15 @@ For now only documents of doc_type `delegated_regulation` are chunked.
 From `backend/`, after the parser:
 
 ```sh
-uv run python -m compliance_search.processing.parsing.main
-uv run python -m compliance_search.processing.chunking.main
+uv run python -m compliance_search.ingestion.parsing.main
+uv run python -m compliance_search.ingestion.chunking.main
 ```
 
 The nightly sync chunks in memory and writes no files. Run by hand, the chunker reads `out/parsed/<document_id>LinesParsed.jsonl` and `out/metadata/<document_id>.json`, and writes `out/chunks/<document_id>Chunks.jsonl`, one chunk per line. `out/` is not in git.
 
 ## Fields
 
-Defined in `backend/src/compliance_search/processing/chunks.py`.
+Defined in `backend/src/compliance_search/ingestion/models/chunks.py`.
 
 | Field | Example | Meaning |
 |---|---|---|

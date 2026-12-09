@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from compliance_search.processing.parsing.parse_pdf import parse_pdf
+from compliance_search.ingestion.parsing.parse_pdf import parse_pdf
 
 # A short delegated regulation (5 pages)
 PDF_PATH = (Path(__file__).resolve().parents[2]
