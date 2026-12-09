@@ -90,5 +90,5 @@ def test_chunk_documents():
     chunks = list(chunking_main.chunkDocuments(documents))
 
     assert [chunk.document_id for chunk in chunks] == ["32025R0301_EN"] * 2 + ["32025R0301_DE"] * 2
-    with pytest.raises(ValueError, match="no recitals, articles or annexes"):
+    with pytest.raises(ValueError, match="no recitals, articles, annexes or guideline paragraphs"):
         chunking_main.chunkDocument(ParsedDocument(metadata=METADATA, elements=ELEMENTS[:2]))

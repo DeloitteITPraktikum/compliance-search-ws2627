@@ -27,11 +27,25 @@ clause annex content without such a heading (32024R3172); in regulations and
 delegated regulations those pages are signatures and stay final formula
 (32022R2554).
 
+EBA Guidelines (guideline), EN and DE, with the headings of GUIDELINE_STARTS:
+
+    header → contents → executive_summary → background → compliance_reporting
+    → subject_scope_definitions → implementation → guidelines → accompanying_documents
+
+A Final Report (EN) wraps the guidelines in an executive summary, a background
+with its own numbered paragraphs and the accompanying documents (impact
+assessment, consultation feedback); the published guidelines (DE) have only
+the four numbered sections "1." to "4.". Each section starts at its heading,
+and only forwards: a later "Background" heading inside the guidelines starts
+nothing. Only the four numbered sections are chunked (units/paragraphs.py).
+
 Dropped here, in every section: pictures, page headers and footers, footnotes
 (Docling "footnote" elements, "( 1 ) …" list items or text outside recitals),
-empty or footer-only lines and the "Whereas:" line before the recitals. Only
-recitals, enacting_terms and annex are chunked (chunker.py); the other
-sections are skipped.
+tables of contents (Docling "document_index"), empty or footer-only lines and
+the "Whereas:" line before the recitals; in guidelines also a footnote URL that
+Docling left as a text line. Only recitals, enacting_terms and annex (and the
+four guideline sections) are chunked (chunker.py); the other sections are
+skipped.
 
 label_sections gives every element its section and, if it is dropped, the
 reason (drop_reason); group_sections groups the kept elements by section.
@@ -53,16 +67,44 @@ from compliance_search.ingestion.chunking.text.patterns import (
 from compliance_search.ingestion.models.document_types import DocumentType
 
 SECTIONS = ("header", "citations", "recitals", "enacting_formula", "enacting_terms", "final_formula", "annex",
-            "notice", "amendments")
+            "notice", "amendments",
+            # guidelines (label_guideline_sections)
+            "contents", "executive_summary", "background", "compliance_reporting", "subject_scope_definitions",
+            "implementation", "guidelines", "accompanying_documents")
 # Only here do the pages after the binding clause belong to the annexes without an "ANNEX" heading
 IMPLICIT_ANNEX_DOC_TYPES = ("implementing_regulation",)
-SKIPPED_LABELS = {"picture", "footnote", "page_header", "page_footer"}
+SKIPPED_LABELS = {"picture", "footnote", "page_header", "page_footer", "document_index"}
 # Signature line, used only when the binding clause is missing
 SIGNATURE = re.compile(r"^(?:Done at|Geschehen zu|Brüssel, den)\b")
 # The list of amending and correcting acts at the start of a consolidated text
 AMENDMENTS_START = re.compile(r"^(?:Amended by|Corrected by|Geändert durch|Berichtigt durch)\s*:")
 # Docling's superscript "( 1 )", never a real "(1)"
 SPACED_FOOTNOTE = re.compile(r"^\(\s+\d+\s+\)\s")
+
+# --- guidelines ---
+# The sections of an EBA guideline in document order, each with its heading (EN, DE). The
+# four numbered sections are the same in every EBA guideline; the topic after "4. Guidelines"
+# changes ("on outsourcing arrangements"), so only the first word is matched.
+GUIDELINE_STARTS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("contents", re.compile(r"^(?:Contents|Table of contents|Inhalt(?:sverzeichnis)?)$", re.IGNORECASE)),
+    ("executive_summary", re.compile(r"^(?:Executive summary|Zusammenfassung)$", re.IGNORECASE)),
+    ("background", re.compile(r"^(?:Background(?:\s+and\s+rationale)?|Hintergrund(?:\s+und\s+Begründung)?)$",
+                              re.IGNORECASE)),
+    ("compliance_reporting", re.compile(r"^1\.\s+(?:Compliance and reporting|Einhaltung (?:der Leitlinien )?und Melde)")),
+    ("subject_scope_definitions", re.compile(r"^2\.\s+(?:Subject matter|Gegenstand)\b")),
+    ("implementation", re.compile(r"^3\.\s+(?:Implementation|Umsetzung)\b")),
+    ("guidelines", re.compile(r"^4\.\s+(?:Guidelines|Leitlinien)\b")),
+    ("accompanying_documents", re.compile(r"^5\.\s+(?:Accompanying documents|Begleit(?:ende )?[Dd]okumente)\b")),
+)
+GUIDELINE_ORDER = ("header", *(name for name, _ in GUIDELINE_STARTS))
+# The sections that hold the numbered guideline paragraphs (units/paragraphs.py)
+GUIDELINE_SECTIONS = ("compliance_reporting", "subject_scope_definitions", "implementation", "guidelines")
+# Any further numbered level-1 heading after the guidelines ("5. Annexes", "5. Anhang")
+NEXT_NUMBERED_SECTION = re.compile(r"^5\.\s+[A-ZÄÖÜ]")
+# A line of a table of contents ends with its page number: "Executive summary 4", "Background ....... 6"
+CONTENTS_LINE = re.compile(r"(?:\.{3,}|…|\s)\s*\d{1,3}$")
+# A footnote that is nothing but a link; Docling labels some as text instead of footnote
+BARE_URL = re.compile(r"^(?:https?://|www\.)\S+$")
 
 
 def split_sections(elements: list[dict], doc_type: DocumentType = DEFAULT_DOC_TYPE) -> dict[str, list[dict]]:
@@ -92,6 +134,8 @@ def label_sections(elements: list[dict], doc_type: DocumentType = DEFAULT_DOC_TY
     """
     if doc_type == "consolidated":
         return label_consolidated_sections(elements)
+    if doc_type == "guideline":
+        return label_guideline_sections(elements)
     rules = SECTION_RULES[doc_type]
     implicit_annex = doc_type in IMPLICIT_ANNEX_DOC_TYPES
     texts = [clean(element["text"]) for element in elements]
@@ -166,6 +210,38 @@ def label_consolidated_sections(elements: list[dict]) -> list[tuple[str, str | N
     return labels
 
 
+def label_guideline_sections(elements: list[dict]) -> list[tuple[str, str | None]]:
+    """(section, drop reason or None) for every element of an EBA guideline (EN or DE).
+
+    A section starts at its heading (GUIDELINE_STARTS), a section header or a
+    text line that is no line of a table of contents; sections only go
+    forwards. After the guidelines, any section header "5. …" starts the
+    accompanying documents, also when its wording is not the expected one.
+    A text line that is nothing but a URL is a footnote Docling did not label.
+    """
+    labels: list[tuple[str, str | None]] = []
+    section = "header"
+    for element in elements:
+        text = clean(element["text"])
+        if element["label"] in ("section_header", "text", "title") and text and not CONTENTS_LINE.search(text):
+            current = GUIDELINE_ORDER.index(section)
+            for name, pattern in GUIDELINE_STARTS:
+                if GUIDELINE_ORDER.index(name) > current and pattern.match(text):
+                    section = name
+                    break
+            else:
+                if (section == "guidelines" and element["label"] == "section_header"
+                        and NEXT_NUMBERED_SECTION.match(text)):
+                    section = "accompanying_documents"
+                    note(element, "guideline_end_by_number")
+        reason = drop_reason(element, text, section)
+        if reason is None and element["label"] in ("text", "list_item") and BARE_URL.match(text):
+            note(element, "footnote_url_dropped")
+            reason = "footnote (a bare URL)"
+        labels.append((section, reason))
+    return labels
+
+
 def drop_reason(element: dict, text: str, section: str) -> str | None:
     """Why the element is dropped, or None if it is kept.
 
@@ -174,7 +250,7 @@ def drop_reason(element: dict, text: str, section: str) -> str | None:
     after cleaning or nothing but footer junk. Tables are always kept.
     """
     if element["label"] in SKIPPED_LABELS:
-        return element["label"].replace("_", " ")  # "picture", "footnote", "page header", "page footer"
+        return element["label"].replace("_", " ")  # "picture", "footnote", "page header", "document index" …
     if is_footnote(element, section):
         note(element, "footnote_by_text")
         return "footnote (by its text)"

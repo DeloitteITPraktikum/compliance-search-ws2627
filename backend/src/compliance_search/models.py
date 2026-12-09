@@ -41,9 +41,9 @@ class AskResponse(BaseModel):
     retrieved: list[RetrievedPassage] = []  # the top 10 passages, best first
 
 
-# The kinds of citable units a document is cut into. Each article, recital or
-# annex becomes one or more chunks (see ingestion/chunking/chunker.py).
-UnitType = Literal["article", "recital", "annex"]
+# The kinds of citable units a document is cut into. Each article, recital,
+# annex or guideline paragraph becomes one or more chunks (see ingestion/chunking/chunker.py).
+UnitType = Literal["article", "recital", "annex", "paragraph"]
 
 
 # A chunk is one citable unit: one article, one recital or one annex
@@ -60,7 +60,7 @@ class Chunk(BaseModel):
     doc_type: str  # "delegated_regulation"
 
     unit_type: UnitType  # the same kinds of units as on the parsed lines
-    label: str  # "Article 5" / "Recital 12" / "Annex III", readable by keys.normalize_article
+    label: str  # "Article 5" / "Recital 12" / "Annex III" / "Paragraph 75", readable by keys.normalize_article
     chunk_part: int = 1  # position of this chunk part within the original unit, starting at 1
     chunk_count: int = 1  # total number of chunk parts created from the original unit
     title: str | None  # article or annex title, None for recitals

@@ -44,6 +44,7 @@ SUPPORTED_DOC_TYPES = frozenset(
         "delegated_regulation",
         "implementing_regulation",
         "consolidated",
+        "guideline",
     }
 )
 

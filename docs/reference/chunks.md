@@ -1,8 +1,8 @@
 # Chunks
 
-The output of the chunker and the input of embedding and storage. One chunk is one citable unit (one recital, article or annex unit) or, if the unit is longer than 4,000 characters, one part of it. Why: [decision 0010](../decisions/0010-chunk-delegated-regulations-by-article.md).
+The output of the chunker and the input of embedding and storage. One chunk is one citable unit (one recital, article, annex unit or guideline paragraph) or, if the unit is longer than 4,000 characters, one part of it. Why: [decision 0010](../decisions/0010-chunk-delegated-regulations-by-article.md).
 
-Documents of doc_type `regulation`, `delegated_regulation`, `implementing_regulation` and `consolidated` are chunked. How the chunker works: [ingestion README](../../backend/src/compliance_search/ingestion/README.md#how-parsing-and-chunking-work).
+Documents of doc_type `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated` and `guideline` are chunked. How the chunker works: [ingestion README](../../backend/src/compliance_search/ingestion/README.md#how-parsing-and-chunking-work).
 
 ## Run it
 
@@ -27,8 +27,8 @@ Defined in `backend/src/compliance_search/models.py`.
 | `version` | `2024-10-23` | `version_date` from the document API |
 | `language` | `EN` | `DE` or `EN` |
 | `doc_type` | `delegated_regulation` | From the document API |
-| `unit_type` | `article` | `article`, `recital` or `annex` |
-| `label` | `Article 5`, `Recital 12`, `Annex III`, `Annex I – C_01.00`, `Template EU OV1` | The citation label. `keys.normalize_article` reads it as `art:5`, `recital:12`, `annex:III`, `col:C_01.00`, `tpl:EU-OV1` |
+| `unit_type` | `article` | `article`, `recital`, `annex` or `paragraph` (guidelines) |
+| `label` | `Article 5`, `Recital 12`, `Annex III`, `Annex I – C_01.00`, `Template EU OV1`, `Paragraph 75` | The citation label. `keys.normalize_article` reads it as `art:5`, `recital:12`, `annex:III`, `col:C_01.00`, `tpl:EU-OV1`, `para:75` |
 | `chunk_part`, `chunk_count` | `1`, `2` | Part of the unit and number of parts, for units longer than 4,000 characters |
 | `title` | `Time limits` | The article or annex title. `null` for recitals |
 | `headings` | `["CHAPTER I GENERAL PROVISIONS"]` | Grouping headings above the article (title, chapter, section), outermost first. Empty for recitals |
@@ -40,4 +40,4 @@ Defined in `backend/src/compliance_search/models.py`.
 
 ## What is not chunked
 
-`header`, `citations`, `enacting_formula`, `final_formula` and footnotes, the notice and the list of amendments of consolidated texts, pictures, page headers and footers, and the introduction line before recital 1 (`Whereas:` / `in Erwägung nachstehender Gründe:`). The pipeline trace (`trace_elements` in `chunking/chunker.py`) gives the reason for every dropped element.
+`header`, `citations`, `enacting_formula`, `final_formula` and footnotes, the notice and the list of amendments of consolidated texts, pictures, page headers and footers, and the introduction line before recital 1 (`Whereas:` / `in Erwägung nachstehender Gründe:`). In EBA guidelines, everything outside the four numbered guideline sections (for example the executive summary and consultation feedback of a Final Report). The pipeline trace (`trace_elements` in `chunking/chunker.py`) gives the reason for every dropped element.

@@ -59,6 +59,15 @@ DECISIONS: dict[str, Decision] = {
         "heuristic", "1 sections",
         "A list item or text line that looks like a footnote (\"( 1 ) OJ L …\", or \"(1) …\" outside "
         "recitals and articles) is dropped although Docling did not label it a footnote."),
+    "guideline_end_by_number": Decision(
+        "fallback", "1 sections",
+        "Guidelines: a section header \"5. …\" after section 4 ends the guidelines although its wording is "
+        "not \"Accompanying documents\" / \"Begleitdokumente\". A misread heading \"5. …\" inside section 4 "
+        "would cut off the paragraphs after it."),
+    "footnote_url_dropped": Decision(
+        "heuristic", "1 sections",
+        "Guidelines: a text or list line that is nothing but a URL is a footnote Docling did not label "
+        "(EBA-GL-2019-02_DE, p. 37) and is dropped. A link that really stands alone in a paragraph is lost."),
     # --- step 2a: units/recitals.py ---
     "before_first_recital": Decision(
         "fallback", "2 recitals",
@@ -103,6 +112,29 @@ DECISIONS: dict[str, Decision] = {
         "heuristic", "2 annexes",
         "At least half of the rows start with a column code and no code repeats: every row becomes a "
         "unit of its own (Annex I – B_05.01.0090) instead of a Markdown table."),
+    # --- step 2d: units/paragraphs.py (guidelines) ---
+    "before_first_paragraph": Decision(
+        "fallback", "2 paragraphs",
+        "Guidelines: text before the first numbered paragraph, or between a heading and the next "
+        "paragraph, belongs to no paragraph and is lost."),
+    "paragraph_number_not_increasing": Decision(
+        "heuristic", "2 paragraphs",
+        "Guidelines: a line that starts like a paragraph (\"3. …\") but whose number is not higher than "
+        "the paragraph before is a numbered list inside that paragraph, not a new paragraph."),
+    "stray_header_as_text": Decision(
+        "repair", "2 paragraphs",
+        "Guidelines: an unnumbered section header followed by a text that starts in lower case "
+        "(\"Function\" + \"means any processes …\", EBA-GL-2019-02_EN p. 20) is a defined term inside the "
+        "paragraph: both are joined into one line of the paragraph instead of starting a heading."),
+    "definition_table": Decision(
+        "heuristic", "2 paragraphs",
+        "Guidelines: a table whose first row is already text (a cell with a sentence), not a header, is "
+        "read row by row; a two-column one as a list of definitions (\"Term: definition\"). A real "
+        "header with a long sentence in it would become a row of its own."),
+    "footnote_reference_dropped": Decision(
+        "heuristic", "2 paragraphs",
+        "Guidelines: a number at the end of a defined term (\"Critical or important function 28\") is a "
+        "footnote reference and is removed. A term that really ends in a number would lose it."),
     # --- tables: units/tables.py ---
     "table_row_over_page_break": Decision(
         "repair", "2 tables",
