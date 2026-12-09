@@ -1,0 +1,2 @@
+# PDFs are binary: show them as "Bin" in diffs, never as text lines
+*.pdf binary

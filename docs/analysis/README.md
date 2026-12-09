@@ -14,3 +14,4 @@ Analyses made while building the parsing and chunking step (DEL-11). They answer
 |---|---|
 | [`doc-type-structure/`](doc-type-structure/) | The analysis itself, one Markdown file per `doc_type` |
 | [`labeled-pdfs/`](labeled-pdfs/) | The source PDFs with their level-1 sections labeled, one subfolder per `doc_type` (`circular` is split into `MaRisk/` and `BAIT-VAIT/`) |
+| [`unlabled-pdfs/`](unlabled-pdfs/) | The same PDFs without labels, one subfolder per `doc_type`, as input for parsing and the chunk viewer |
