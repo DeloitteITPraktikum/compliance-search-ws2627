@@ -24,11 +24,11 @@ def pipeline(monkeypatch):
         "createOpenAIClient": Mock(),
         "loadActiveDocuments": Mock(return_value=[metadata]),
         "loadStoredChunks": Mock(return_value={
-            "chunk-1": {"document_id": "DOC_EN"}
+            "chunk-1": {"document_id": "DOC_EN", "text_hash": "hash-1"}
         }),
         "downloadPdf": Mock(return_value=PDF),
         "parseDocument": Mock(),
-        "chunkDocument": Mock(return_value=[Mock()]),
+        "chunkDocument": Mock(return_value=[Mock(chunk_id="chunk-1", text_hash="hash-1")]),
         "updateAllChunks": Mock(return_value={
             "documents_failed": 0
         }),
@@ -47,7 +47,7 @@ def run():
 
 def test_unchanged_document_is_skipped(pipeline):
     metadata, mocks = pipeline
-    metadata["chunked_fingerprint"] = sync.documentFingerprint(metadata)
+    metadata["chunked_fingerprint"] = sync.processingFingerprint(metadata, [("chunk-1", "hash-1")])
 
     report = run()
 
@@ -85,7 +85,7 @@ def test_changed_document_is_processed(pipeline):
 
 def test_metadata_change_is_detected(pipeline):
     metadata, mocks = pipeline
-    metadata["chunked_fingerprint"] = sync.documentFingerprint(metadata)
+    metadata["chunked_fingerprint"] = sync.processingFingerprint(metadata, [("chunk-1", "hash-1")])
     metadata["title"] = "Updated title"
 
     report = run()
@@ -95,7 +95,7 @@ def test_metadata_change_is_detected(pipeline):
 
 def test_sync_timestamp_does_not_trigger_processing(pipeline):
     metadata, mocks = pipeline
-    metadata["chunked_fingerprint"] = sync.documentFingerprint(metadata)
+    metadata["chunked_fingerprint"] = sync.processingFingerprint(metadata, [("chunk-1", "hash-1")])
     metadata["last_synced_at"] = "2026-12-09T12:00:00Z"
 
     report = run()
@@ -105,7 +105,7 @@ def test_sync_timestamp_does_not_trigger_processing(pipeline):
 
 def test_missing_chunks_trigger_processing(pipeline):
     metadata, mocks = pipeline
-    metadata["chunked_fingerprint"] = sync.documentFingerprint(metadata)
+    metadata["chunked_fingerprint"] = sync.processingFingerprint(metadata, [("chunk-1", "hash-1")])
     mocks["loadStoredChunks"].return_value = {}
 
     report = run()
@@ -146,3 +146,39 @@ def test_fingerprint_save_failure_is_reported(pipeline):
 
     with pytest.raises(RuntimeError):
         run()
+
+
+def test_partially_missing_chunks_trigger_processing(pipeline):
+    metadata, mocks = pipeline
+    metadata["chunked_fingerprint"] = sync.processingFingerprint(
+        metadata,
+        [("chunk-1", "hash-1"), ("chunk-2", "hash-2")],
+    )
+
+    report = run()
+
+    assert report["documents_processed"] == 1
+    mocks["parseDocument"].assert_called_once()
+
+
+def test_pipeline_version_change_triggers_processing(pipeline, monkeypatch):
+    metadata, mocks = pipeline
+    metadata["chunked_fingerprint"] = sync.processingFingerprint(
+        metadata, [("chunk-1", "hash-1")]
+    )
+    monkeypatch.setattr(sync, "PIPELINE_VERSION", "next-version")
+
+    report = run()
+
+    assert report["documents_processed"] == 1
+
+
+def test_invalid_pdf_hash_is_rejected(pipeline):
+    metadata, mocks = pipeline
+    mocks["downloadPdf"].return_value = b"corrupted PDF"
+
+    with pytest.raises(RuntimeError):
+        run()
+
+    mocks["parseDocument"].assert_not_called()
+    mocks["updateTableField"].assert_not_called()

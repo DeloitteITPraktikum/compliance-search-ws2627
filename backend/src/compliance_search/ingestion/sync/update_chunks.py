@@ -1,4 +1,4 @@
-"""Rebuild the chunks in Supabase from the active documents, entirely in memory.
+"""Incrementally update chunks in Supabase from active documents.
 
 The nightly job (ingestion/sync/refresh_search_data.py) calls updateChunks after
 the document sync. Run it on its own to rebuild the chunks without syncing the
@@ -35,7 +35,8 @@ from compliance_search.ingestion.parsing.main import parseDocument
 from compliance_search.ingestion.models.documents import DownloadedDocument
 
 
-PIPELINE_VERSION = "1"
+# Increase this version when parsing or chunking behaviour changes.
+PIPELINE_VERSION = "2"
 
 
 def documentFingerprint(metadata: dict[str, Any]) -> str:
@@ -56,6 +57,15 @@ def documentFingerprint(metadata: dict[str, Any]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def processingFingerprint(metadata, chunkSignatures):
+    """Fingerprint the document version and its expected chunks."""
+    payload = json.dumps(
+        [documentFingerprint(metadata), sorted(chunkSignatures)],
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def updateChunks(
     supabaseUrl: str,
     supabaseApiKey: str,
@@ -71,9 +81,11 @@ def updateChunks(
     documents = loadActiveDocuments(session, supabaseUrl)
     stored = loadStoredChunks(session, supabaseUrl)
 
-    storedDocumentIds = {
-        row["document_id"] for row in stored.values()
-    }
+    storedSignatures = {}
+    for chunkId, row in stored.items():
+        storedSignatures.setdefault(row["document_id"], []).append(
+            (chunkId, row["text_hash"])
+        )
 
     chunks = []
     processed = {}
@@ -88,12 +100,13 @@ def updateChunks(
             unsupported += 1
             continue
 
-        fingerprint = documentFingerprint(metadata)
+        signatures = storedSignatures.get(documentId, [])
+        fingerprint = processingFingerprint(metadata, signatures)
 
         if (
             metadata.get("sha256")
             and metadata.get("chunked_fingerprint") == fingerprint
-            and documentId in storedDocumentIds
+            and signatures
         ):
             skipped += 1
             print(f"{documentId}: unchanged, skipped")
@@ -121,7 +134,11 @@ def updateChunks(
             documentChunks = chunkDocument(parsed)
 
             chunks.extend(documentChunks)
-            processed[documentId] = fingerprint
+            processed[documentId] = processingFingerprint(
+                metadata,
+                [(chunk.chunk_id, chunk.text_hash)
+                 for chunk in documentChunks],
+            )
 
         except Exception as error:
             failed += 1
