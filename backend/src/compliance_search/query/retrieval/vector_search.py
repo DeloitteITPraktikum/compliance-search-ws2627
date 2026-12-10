@@ -27,8 +27,9 @@ CHUNKS_TABLE = "chunks"
 
 # wie viele Chunks wir höchstens zurückhaben wollen
 MATCH_COUNT = 5
-# Mindestähnlichkeit, alles darunter fliegt raus (1.0 wäre exakt gleich)
-MIN_SIMILARITY = 0.7
+# Mindestähnlichkeit, alles darunter fliegt raus (1.0 wäre exakt gleich).
+# Die Ähnlichkeiten echter Treffer liegen bei Fragen um 0.4, deshalb 0.3 statt 0.7.
+MIN_SIMILARITY = 0.3
 # wie viele Sekunden wir höchstens auf Supabase warten
 TIMEOUT_SECONDS = 30
 

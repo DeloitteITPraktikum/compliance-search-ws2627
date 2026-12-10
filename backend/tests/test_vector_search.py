@@ -34,7 +34,7 @@ def test_calls_match_function_with_defaults(fakeRequest):
     assert kwargs["jsonData"] == {
         "query_embedding": [0.1, 0.2],
         "match_count": 5,
-        "min_similarity": 0.7,
+        "min_similarity": 0.3,
     }
 
 
