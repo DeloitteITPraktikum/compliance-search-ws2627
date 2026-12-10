@@ -238,3 +238,44 @@ def test_successful_document_ids_exclude_failed_documents(monkeypatch):
 
     assert successful == {"GOOD_EN"}
     assert report["documents_failed"] == 1
+
+
+def test_streamed_documents_are_stored_before_next_batch(monkeypatch):
+    first = makeChunk(documentId="FIRST_EN")
+    second = makeChunk(documentId="SECOND_EN")
+    inactive = makeChunk(documentId="OLD_EN")
+    database = FakeDatabase(
+        documents={"FIRST_EN": "active", "SECOND_EN": "active", "OLD_EN": "deleted"},
+        chunks=[inactive],
+        failFor="SECOND_EN",
+    )
+    useFakes(monkeypatch, database)
+    marked = []
+
+    def batches():
+        assert inactive.chunk_id not in database.chunks
+        yield first.document_id, [first]
+        assert first.chunk_id in database.chunks
+        assert marked == [first.document_id]
+        yield second.document_id, [second]
+
+    report = store_chunks.updateAllChunks(
+        None, URL, None, [], documentBatches=batches(), onDocumentStored=marked.append
+    )
+    assert marked == [first.document_id]
+    assert report["documents_updated"] == 1
+    assert report["documents_failed"] == 1
+
+
+def test_short_embedding_response_is_not_marked_successful(monkeypatch):
+    chunk = makeChunk()
+    database = FakeDatabase(documents={chunk.document_id: "active"})
+    useFakes(monkeypatch, database)
+    monkeypatch.setattr(store_chunks, "createEmbeddings", lambda client, texts: [])
+    marked = []
+    report = store_chunks.updateAllChunks(
+        None, URL, None, [chunk], onDocumentStored=marked.append
+    )
+    assert report["documents_failed"] == 1
+    assert marked == []
+    assert database.chunks == {}

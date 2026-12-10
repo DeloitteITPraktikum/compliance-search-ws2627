@@ -35,10 +35,11 @@ def pipeline(monkeypatch):
         "updateTableField": Mock(return_value=[{"id": "DOC_EN"}]),
     }
 
-    def store(session, url, client, chunks, *, successfulDocumentIds):
+    def store(session, url, client, chunks, *, documentBatches, onDocumentStored):
         report = mocks["updateAllChunks"].return_value
-        if not report["documents_failed"] and chunks:
-            successfulDocumentIds.add(metadata["id"])
+        for documentId, documentChunks in documentBatches:
+            if not report["documents_failed"] and documentChunks:
+                onDocumentStored(documentId)
         return report
 
     mocks["updateAllChunks"].side_effect = store
@@ -233,8 +234,10 @@ def test_only_successful_document_gets_fingerprint(pipeline):
     bad = dict(metadata, id="BAD_EN")
     mocks["loadActiveDocuments"].return_value = [metadata, bad]
 
-    def store(session, url, client, chunks, *, successfulDocumentIds):
-        successfulDocumentIds.add(metadata["id"])
+    def store(session, url, client, chunks, *, documentBatches, onDocumentStored):
+        for documentId, _ in documentBatches:
+            if documentId == metadata["id"]:
+                onDocumentStored(documentId)
         return {"documents_failed": 1}
 
     mocks["updateAllChunks"].side_effect = store
@@ -257,8 +260,10 @@ def test_only_changed_document_is_processed(pipeline):
 
     mocks["loadActiveDocuments"].return_value = [metadata, changed]
 
-    def store(session, url, client, chunks, *, successfulDocumentIds):
-        successfulDocumentIds.add("CHANGED_EN")
+    def store(session, url, client, chunks, *, documentBatches, onDocumentStored):
+        for documentId, _ in documentBatches:
+            assert documentId == "CHANGED_EN"
+            onDocumentStored(documentId)
         return {"documents_failed": 0}
 
     mocks["updateAllChunks"].side_effect = store
@@ -321,3 +326,26 @@ def test_refresh_search_data_twice(pipeline, monkeypatch):
     print("PDF downloads: 0")
     print("Docling calls: 0")
     print("Chunking calls: 0")
+
+
+def test_fingerprint_saved_before_next_download(pipeline):
+    metadata, mocks = pipeline
+    second = dict(metadata, id="SECOND_EN")
+    mocks["loadActiveDocuments"].return_value = [metadata, second]
+
+    observed = []
+
+    def download(session, url, documentId):
+        if documentId == second["id"]:
+            observed.extend(mocks["updateTableField"].call_args_list)
+            raise RuntimeError("Second PDF cannot be downloaded")
+        return PDF
+
+    mocks["downloadPdf"].side_effect = download
+
+    with pytest.raises(RuntimeError, match="Document or chunk update failed"):
+        run()
+
+    mocks["updateTableField"].assert_called_once()
+    assert len(observed) == 1
+    assert observed[0].args[-3] == metadata["id"]

@@ -72,75 +72,67 @@ def updateChunks(
         row["document_id"] for row in stored.values()
     }
 
-    chunks = []
     processed = {}
+    indexed = 0
     skipped = 0
     unsupported = 0
     failed = 0
 
-    for metadata in documents:
-        documentId = metadata["id"]
+    def documentBatches():
+        nonlocal skipped, unsupported, failed
+        for metadata in documents:
+            documentId = metadata["id"]
 
-        if metadata.get("doc_type") not in SUPPORTED_DOC_TYPES:
-            unsupported += 1
-            continue
+            if metadata.get("doc_type") not in SUPPORTED_DOC_TYPES:
+                unsupported += 1
+                continue
 
-        fingerprint = documentFingerprint(metadata)
+            fingerprint = documentFingerprint(metadata)
 
-        if (
-            metadata.get("sha256")
-            and metadata.get("indexed_fingerprint") == fingerprint
-            and documentId in storedDocumentIds
-        ):
-            skipped += 1
-            print(f"{documentId}: unchanged, skipped")
-            continue
-
-        try:
-            pdfBytes = downloadPdf(
-                session,
-                supabaseUrl,
-                documentId,
-            )
-
-            expectedHash = metadata.get("sha256")
-            if expectedHash and (
-                hashlib.sha256(pdfBytes).hexdigest() != expectedHash
+            if (
+                metadata.get("sha256")
+                and metadata.get("indexed_fingerprint") == fingerprint
+                and documentId in storedDocumentIds
             ):
-                raise ValueError("PDF hash does not match metadata")
+                skipped += 1
+                print(f"{documentId}: unchanged, skipped")
+                continue
 
-            document = DownloadedDocument(
-                metadata=metadata,
-                pdf_bytes=pdfBytes,
-            )
+            try:
+                pdfBytes = downloadPdf(
+                    session,
+                    supabaseUrl,
+                    documentId,
+                )
 
-            parsed = parseDocument(document)
-            documentChunks = chunkDocument(parsed)
+                expectedHash = metadata.get("sha256")
+                if expectedHash and (
+                    hashlib.sha256(pdfBytes).hexdigest() != expectedHash
+                ):
+                    raise ValueError("PDF hash does not match metadata")
 
-            if not documentChunks:
-                raise RuntimeError("No chunks generated")
+                document = DownloadedDocument(
+                    metadata=metadata,
+                    pdf_bytes=pdfBytes,
+                )
 
-            chunks.extend(documentChunks)
-            processed[documentId] = fingerprint
+                parsed = parseDocument(document)
+                documentChunks = chunkDocument(parsed)
 
-        except Exception as error:
-            failed += 1
-            print(f"ERROR: could not process {documentId}: {error}")
+                if not documentChunks:
+                    raise RuntimeError("No chunks generated")
 
-    # Also removes chunks belonging to inactive documents.
-    successfulDocumentIds = set()
-    chunkReport = updateAllChunks(
-        session,
-        supabaseUrl,
-        embeddingClient,
-        chunks,
-        successfulDocumentIds=successfulDocumentIds,
-    )
+                processed[documentId] = fingerprint
 
-    # Only mark documents as processed after successful storage.
-    for documentId, fingerprint in processed.items():
-        if documentId not in successfulDocumentIds:
-            continue
+            except Exception as error:
+                failed += 1
+                print(f"ERROR: could not process {documentId}: {error}")
+                continue
+
+            yield documentId, documentChunks
+
+    def markIndexed(documentId):
+        nonlocal failed, indexed
         try:
             rows = updateTableField(
                 session,
@@ -149,16 +141,30 @@ def updateChunks(
                 "id",
                 documentId,
                 "indexed_fingerprint",
-                fingerprint,
+                processed[documentId],
             )
             if len(rows) != 1:
                 raise RuntimeError("Processing state was not saved")
+            indexed += 1
+            print(f"{documentId}: fingerprint saved", flush=True)
         except Exception as error:
             failed += 1
             print(f"ERROR: could not mark {documentId}: {error}")
 
+    # Inactive chunks are removed even if the generator yields no documents.
+    # Each document is stored and marked before the next PDF is downloaded.
+    chunkReport = updateAllChunks(
+        session,
+        supabaseUrl,
+        embeddingClient,
+        [],
+        documentBatches=documentBatches(),
+        onDocumentStored=markIndexed,
+    )
+
     report = {
         "documents_processed": len(processed),
+        "documents_indexed": indexed,
         "documents_skipped": skipped,
         "documents_unsupported": unsupported,
         "documents_processing_failed": failed,

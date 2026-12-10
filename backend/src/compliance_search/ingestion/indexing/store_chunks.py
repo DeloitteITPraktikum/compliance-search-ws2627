@@ -35,7 +35,7 @@ not deleted, the error is printed and the next document continues.
 Each row is upserted on ``chunk_id`` with insertTableRow from database_api.py.
 Embeddings are created in batches of 100 chunks per gateway call.
 """
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 import json
 import os
 import sys
@@ -202,6 +202,8 @@ def updateDocument(
     for start in range(0, len(toStore), batchSize):
         batch = toStore[start:start + batchSize]
         embeddings = createEmbeddings(embeddingClient, [chunk.embedding_text for chunk in batch])
+        if len(embeddings) != len(batch):
+            raise RuntimeError("Embedding count does not match chunk count")
         for chunk, embedding in zip(batch, embeddings):
             insertTableRow(
                 session, supabaseUrl, CHUNKS_TABLE, buildRow(chunk, embedding), conflictColumn="chunk_id"
@@ -228,6 +230,8 @@ def updateAllChunks(
     chunks: Iterable[Chunk],
     *,
     successfulDocumentIds: set[str] | None = None,
+    documentBatches: Iterable[tuple[str, list[Chunk]]] | None = None,
+    onDocumentStored: Callable[[str], None] | None = None,
 ) -> dict[str, int]:
     """Update the table chunks for all documents.
 
@@ -238,7 +242,11 @@ def updateAllChunks(
         session: Authenticated Supabase session.
         supabaseUrl: Supabase project URL.
         embeddingClient: OpenAI-compatible gateway client.
-        chunks: All chunks, from chunkDocuments (nightly) or readChunks (by hand).
+        chunks: All chunks from readChunks (by hand), or an empty iterable
+            when documentBatches is provided.
+        successfulDocumentIds: Optional set of successfully stored document ids.
+        documentBatches: Optional lazy stream of complete per-document chunks.
+        onDocumentStored: Callback invoked immediately after successful storage.
 
     Returns:
         Counts of updated, unchanged, removed and failed documents and of
@@ -271,7 +279,8 @@ def updateAllChunks(
             print(f"ERROR: could not remove the chunks of {documentId}: {error}")
 
     # 2. Active documents are updated one by one.
-    for documentId, documentChunks in groupByDocument(chunks).items():
+    batches = documentBatches if documentBatches is not None else groupByDocument(chunks).items()
+    for documentId, documentChunks in batches:
         if statuses.get(documentId) != ACTIVE:
             print(f"{documentId}: skipped, not active in the table documents")
             continue
@@ -290,6 +299,8 @@ def updateAllChunks(
             print(f"{documentId}: stored {result['stored']}, removed {result['removed']} chunks")
         else:
             report["documents_unchanged"] += 1
+        if onDocumentStored is not None:
+            onDocumentStored(documentId)
 
     return report
 
