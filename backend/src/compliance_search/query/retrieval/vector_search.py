@@ -25,11 +25,11 @@ MATCH_FUNCTION = "match_chunks"
 # Tabelle mit den Chunks, aus der die Treffer geladen werden
 CHUNKS_TABLE = "chunks"
 
-# wie viele Chunks wir höchstens zurückhaben wollen
-MATCH_COUNT = 5
-# Mindestähnlichkeit, alles darunter fliegt raus (1.0 wäre exakt gleich).
-# Die Ähnlichkeiten echter Treffer liegen bei Fragen um 0.4, deshalb 0.3 statt 0.7.
-MIN_SIMILARITY = 0.3
+# wie viele Chunks wir höchstens zurückhaben wollen (die ähnlichsten, ohne Mindestähnlichkeit)
+MATCH_COUNT = 10
+# Die SQL-Funktion verlangt einen Schwellenwert. -1.0 ist der kleinste Kosinuswert,
+# damit wird nichts herausgefiltert.
+NO_SIMILARITY_THRESHOLD = -1.0
 # wie viele Sekunden wir höchstens auf Supabase warten
 TIMEOUT_SECONDS = 30
 
@@ -67,7 +67,7 @@ def searchSimilarChunks(
        jsonData={
             "query_embedding": list(embedding),
             "match_count": MATCH_COUNT,
-            "min_similarity": MIN_SIMILARITY,
+            "min_similarity": NO_SIMILARITY_THRESHOLD,
         },
         timeout=TIMEOUT_SECONDS,
     )

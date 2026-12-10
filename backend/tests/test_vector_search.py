@@ -33,8 +33,8 @@ def test_calls_match_function_with_defaults(fakeRequest):
     assert args == (session, "POST", "https://test.supabase.co/rest/v1/rpc/match_chunks")
     assert kwargs["jsonData"] == {
         "query_embedding": [0.1, 0.2],
-        "match_count": 5,
-        "min_similarity": 0.3,
+        "match_count": 10,
+        "min_similarity": -1.0,
     }
 
 
