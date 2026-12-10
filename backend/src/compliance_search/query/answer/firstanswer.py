@@ -1,42 +1,34 @@
-"""First answer flow using the question embedding API."""
+"""Konsolenablauf: Frage lesen und mit dem Antwort-Durchlauf beantworten."""
 
-from compliance_search.models import AskResponse, Citation, RetrievedPassage
+from compliance_search.models import AskResponse
+from compliance_search.query.answer.answer_pipeline import answer_question
 from compliance_search.query.question.question_retrieval import retrieve_question
-from compliance_search.clients.openai.embedding_api import createEmbedding
-from compliance_search.clients.openai.general_openai_api import createOpenAIClient
-
-
-def answer_question(question: str) -> AskResponse:
-    """Create an embedding for a question and return the first answer response.
-
-    The question is supplied by the caller so this function can be used by both
-    the API and the terminal interface.
-    """
-    client = createOpenAIClient()
-    vector = createEmbedding(client, question)
-
-    return AskResponse(
-        answer=f"Embedding für die Frage wurde erstellt und lautet {vector} ({len(vector)} Dimensionen).",
-        citations=[
-            Citation(
-                document_id="32022R2554_EN",
-                version="2022-12-14",
-                article="Article 26(1)",
-                page=46,
-                quote="shall carry out at least every 3 years advanced testing by means of TLPT",
-            )
-        ],
-        retrieved=[RetrievedPassage(document_id="32022R2554_EN", article="Article 26")],
-    )
 
 
 def answer_from_terminal() -> tuple[str, AskResponse]:
-    """Read a question from the terminal and create its first answer response."""
+    """Liest Sprache und Frage aus der Konsole und liefert die Antwort."""
     language, request = retrieve_question()
     return language, answer_question(request.question)
 
 
+def print_response(language: str, response: AskResponse) -> None:
+    """Gibt Antwort, Quellen und gefundene Passagen lesbar auf der Konsole aus."""
+    print(f"\nLanguage: {language}")
+    print(f"\nAnswer: {response.answer}")
+
+    print("\nSources:")
+    if not response.citations:
+        print("  (keine)")
+    for number, citation in enumerate(response.citations, start=1):
+        page = f", S. {citation.page}" if citation.page is not None else ""
+        print(f"  [{number}] {citation.document_id} | {citation.article}{page}")
+        print(f"      \"{citation.quote}\"")
+
+    print("\nRetrieved passages:")
+    for passage in response.retrieved:
+        print(f"  {passage.document_id} | {passage.article}")
+
+
 if __name__ == "__main__":
     language, response = answer_from_terminal()
-    print(f"\nLanguage: {language}")
-    print(f"Answer: {response.answer}")
+    print_response(language, response)

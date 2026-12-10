@@ -16,10 +16,14 @@ import requests
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
+from compliance_search.clients.rest.database_api import searchTableRows
 from compliance_search.clients.rest.general_rest_api import sendApiRequest, startSession
+from compliance_search.models import Chunk
 
 # Name der SQL-Funktion in Supabase, falls die umbenannt wird nur hier ändern
 MATCH_FUNCTION = "match_chunks"
+# Tabelle mit den Chunks, aus der die Treffer geladen werden
+CHUNKS_TABLE = "chunks"
 
 # wie viele Chunks wir höchstens zurückhaben wollen
 MATCH_COUNT = 5
@@ -71,6 +75,43 @@ def searchSimilarChunks(
     rows = response.json() if response.content else []
     # daraus nehmen wir nur die chunk_ids und geben sie als Liste zurück
     return [str(row["chunk_id"]) for row in rows]
+
+
+def loadChunksByIds(
+    session: requests.Session,
+    supabaseUrl: str,
+    chunkIds: Sequence[str],
+) -> list[Chunk]:
+    """Lädt die kompletten Chunks zu den chunk_ids aus der Tabelle chunks.
+
+    Die Reihenfolge entspricht der übergebenen Liste (bester Treffer zuerst).
+    Chunk-IDs, die in der Tabelle fehlen, werden übersprungen.
+
+    Args:
+        session: Angemeldete Supabase-Session (startSession).
+        supabaseUrl: Adresse des Supabase-Projekts.
+        chunkIds: Die chunk_ids aus searchSimilarChunks.
+
+    Returns:
+        Die gefundenen Chunks in derselben Reihenfolge wie chunkIds.
+    """
+    if not chunkIds:
+        return []
+
+    # PostgREST-Filter: chunk_id=in.("id1","id2"), Anführungszeichen wegen '#' in den IDs
+    quoted = ",".join('"' + chunkId.replace('"', '\\"') + '"' for chunkId in chunkIds)
+    rows = searchTableRows(
+        session,
+        supabaseUrl,
+        CHUNKS_TABLE,
+        {"chunk_id": f"in.({quoted})"},
+        columns="*",
+        limit=len(chunkIds),
+    )
+
+    # Zeilen nach chunk_id ablegen und in der Reihenfolge der Treffer ausgeben
+    byId = {row["chunk_id"]: Chunk.model_validate(row) for row in rows}
+    return [byId[chunkId] for chunkId in chunkIds if chunkId in byId]
 
 
 def main() -> int:

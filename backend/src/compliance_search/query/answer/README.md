@@ -1,12 +1,13 @@
 # Backend: Konsolenanfragen
 
-Dieses Dokument beschreibt, wie eine Frage über die Konsole eingegeben und anschließend im Backend weiterverarbeitet wird.
+Dieses Dokument beschreibt, wie eine Frage über die Konsole eingegeben und anschließend im Backend beantwortet wird.
 
 ## Voraussetzungen
 
 - Python `>= 3.12`
 - `uv`
-- ein gültiger `GATEWAY_KEY` für die Embedding-API
+- `GATEWAY_KEY` für Embedding und LLM
+- `SUPABASE_URL` und `SUPABASE_API_KEY` für die Chunk-Suche
 - die Abhängigkeiten des Backends
 
 Die Abhängigkeiten können aus dem Verzeichnis `backend` synchronisiert werden:
@@ -15,23 +16,25 @@ Die Abhängigkeiten können aus dem Verzeichnis `backend` synchronisiert werden:
 uv sync
 ```
 
-Der API-Schlüssel wird über eine `.env`-Datei geladen. Im Repository liegt die Datei in der Regel unter:
+Die Zugangsdaten werden über eine `.env`-Datei geladen. Im Repository liegt die Datei unter:
 
 ```text
 setup/.env
 ```
 
-Sie sollte mindestens folgende Variable enthalten:
+Sie sollte mindestens diese Variablen enthalten:
 
 ```text
 GATEWAY_KEY=dein_api_schlüssel
+SUPABASE_URL=https://dein-projekt.supabase.co
+SUPABASE_API_KEY=dein_supabase_schlüssel
 ```
 
 Die `.env`-Datei enthält vertrauliche Zugangsdaten und darf nicht committed werden.
 
 ## Anfrage aus der Konsole starten
 
-Aus dem Verzeichnis `backend` kann der Konsolenablauf mit folgendem Befehl gestartet werden:
+Aus dem Verzeichnis `backend` kann der Ablauf mit folgendem Befehl gestartet werden:
 
 ```powershell
 uv run --env-file "../setup/.env" python -m compliance_search.query.answer.firstanswer
@@ -65,105 +68,72 @@ Ein Beispiel:
 
 ```text
 Select language [DE/EN]: DE
-Bitte stellen Sie Ihre Frage: Welche Anforderungen gelten für TLPT?
+Bitte stellen Sie Ihre Frage: Wie oft muss ein TLPT durchgeführt werden?
 ```
 
 ## Ablauf der Verarbeitung
 
-Die Verarbeitung besteht aktuell aus folgenden Schritten:
-
 1. `retrieve_question()` in `question/question_retrieval.py` liest Sprache und Frage aus der Konsole.
 2. Die Eingabe wird bereinigt. Ein abschließendes Fragezeichen wird entfernt.
 3. Die Frage wird als `AskRequest` aus `models.py` zurückgegeben. Dadurch wird die Frage als nichtleerer String validiert.
-4. `answer_from_terminal()` in `query/answer/firstanswer.py` übernimmt die Frage aus dem `AskRequest`.
-5. `answer_question(question)` erstellt einen Embedding-Client.
-6. `createEmbedding(...)` sendet die Frage an die Embedding-API.
-7. Die API liefert einen Vektor mit 1024 Gleitkommawerten zurück.
-8. Der Vektor wird aktuell in einem `AskResponse` ausgegeben.
+4. `answer_from_terminal()` in `query/answer/firstanswer.py` übergibt die Frage an `answer_question()`.
+5. `answer_question()` in `query/answer/answer_pipeline.py`:
+   1. erstellt das Embedding der Frage (`createEmbedding`),
+   2. sucht die ähnlichsten Chunk-IDs in Supabase (`searchSimilarChunks`),
+   3. lädt die Chunks zu diesen IDs aus der Tabelle `chunks` (`loadChunksByIds`),
+   4. baut den System-Prompt, die nummerierten Passagen und die Frage (`buildMessages`),
+   5. sendet die Nachrichten an das LLM (`sendMessages`),
+   6. wandelt die JSON-Antwort des LLM in einen `AskResponse` um (`parseAnswer`).
+6. `print_response()` gibt Antwort, Quellen und gefundene Passagen aus.
 
-Vereinfacht sieht der Ablauf so aus:
+Vereinfacht:
 
 ```text
 Konsole
   -> retrieve_question()
   -> (Sprache, AskRequest)
   -> answer_from_terminal()
-  -> answer_question(request.question)
-  -> createEmbedding(...)
+  -> answer_question(question)
+       -> createEmbedding
+       -> searchSimilarChunks
+       -> loadChunksByIds
+       -> buildMessages -> sendMessages (LLM)
+       -> parseAnswer
   -> AskResponse
+  -> print_response()
 ```
 
 ## Rückgabewerte
 
-`retrieve_question()` liefert ein Tupel zurück:
-
-```python
-language, request = retrieve_question()
-```
-
-Dabei gilt:
-
-```python
-language        # "DE" oder "EN"
-request.question  # eigentliche Frage als String
-```
-
-Das Ergebnis von `answer_from_terminal()` ist ebenfalls ein Tupel:
-
 ```python
 language, response = answer_from_terminal()
 ```
 
-`response` ist ein `AskResponse` mit diesen Feldern:
+`response` ist ein `AskResponse`:
 
 ```python
-response.answer       # Text mit dem erzeugten Embedding
-response.citations    # aktuell noch Beispielzitat
-response.retrieved    # aktuell noch Beispielpassage
+response.answer       # Antworttext, Verweise als [n]
+response.citations    # Quellen: document_id, version, article, page, quote
+response.retrieved    # gefundene Passagen, bester Treffer zuerst
 ```
 
-Die aktuelle Ausgabe enthält den Embedding-Vektor und dessen Dimension:
-
-```text
-Answer: Embedding für die Frage wurde erstellt und lautet [0.0123, -0.0841, ...] (1024 Dimensionen).
-```
+Passagennummern, die das LLM nicht korrekt angibt, werden verworfen.
 
 ## Weiterverarbeitung in Python
 
-Die Terminal-Abfrage kann auch aus einem anderen Python-Modul verwendet werden:
+Wenn die Frage bereits vorliegt, kann die Konsole übersprungen werden:
 
 ```python
-from compliance_search.query.answer.firstanswer import answer_from_terminal
+from compliance_search.query.answer.answer_pipeline import answer_question
 
-language, response = answer_from_terminal()
-
-print(language)
+response = answer_question("Wie oft muss ein TLPT durchgeführt werden?")
 print(response.answer)
 ```
 
-Wenn die Frage bereits vorliegt, kann die Terminal-Abfrage übersprungen werden:
-
-```python
-from compliance_search.query.answer.firstanswer import answer_question
-
-response = answer_question("Welche Anforderungen gelten für TLPT?")
-print(response.answer)
-```
-
-Das ist insbesondere für die spätere API-Anbindung wichtig. Die Funktion `answer_question()` verwendet kein `input()`, sondern erhält die Frage als Parameter. Dadurch kann sie sowohl von einer Konsolenoberfläche als auch von einem HTTP-Endpunkt verwendet werden.
+Die Funktion verwendet kein `input()` und kann daher auch vom HTTP-Endpunkt genutzt werden.
 
 ## Aktueller Entwicklungsstand
 
-Der aktuelle Ablauf erzeugt und zeigt nur das Embedding der Frage. Eine echte Antwortgenerierung aus Dokumentpassagen ist noch nicht angeschlossen.
-
-Die Werte `citations` und `retrieved` in `firstanswer.py` enthalten derzeit Beispielwerte. Für die vollständige Verarbeitung müssen später noch folgende Schritte ergänzt werden:
-
-1. relevante Dokumentpassagen anhand des Frage-Embeddings suchen,
-2. die gefundenen Passagen an die Antwortgenerierung übergeben,
-3. die generierte Antwort mit den tatsächlichen Quellen in `AskResponse` eintragen.
-
-Die FastAPI-Anwendung verwendet derzeit noch den Platzhalter in `query/answer/placeholder.py`. Soll die API ebenfalls den Embedding-Ablauf verwenden, muss der Import in `api/app.py` auf `firstanswer` geändert werden:
-
-```python
-from compliance_search.query.answer.firstanswer import answer_question
-```
+- Der Durchlauf ist vollständig verdrahtet: Embedding, Suche, Prompt, LLM und Quellen.
+- `POST /ask` in `api/app.py` nutzt weiterhin den Platzhalter in `query/answer/placeholder.py`. Für die Anbindung muss der Import auf `answer_pipeline.answer_question` geändert werden.
+- `retrieved` enthält die Treffer der Suche (`MATCH_COUNT` in `query/retrieval/vector_search.py`, aktuell 5). Das Handbuch nennt 10.
