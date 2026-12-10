@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Frontend
 
-## Getting Started
+The web interface of Compliance Search, built with Next.js (App Router, TypeScript, Tailwind CSS) and hosted on Vercel.
+Why Next.js and Vercel: [decision 0012](../docs/decisions/0012-frontend-framework-and-hosting.md).
 
-First, run the development server:
+## Requirements
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Node.js 20.9 or newer (the current LTS works), with npm
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Start locally
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+From the repository root:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+    cd frontend
+    npm install
+    npm run dev
 
-## Learn More
+Then open http://localhost:3000. Stop the server with `Ctrl + C`.
 
-To learn more about Next.js, take a look at the following resources:
+## Other commands
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | What it does |
+|---|---|
+| `npm run build` | Builds the production version. Run it before a pull request: if it builds here, it builds on Vercel |
+| `npm start` | Runs the built version locally |
+| `npm run lint` | Checks the code with ESLint |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deployment
 
-## Deploy on Vercel
+The frontend is deployed on Vercel (team account `it-praktikum-deloitte-3220`, Hobby plan) with the Root Directory set to `frontend`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- A push to `main` updates the production site: URL follows once the repository is connected
+- Every pull request gets its own preview link
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Keys
+
+Never put API keys in the frontend: everything in the browser is public. Only the backend holds keys.
