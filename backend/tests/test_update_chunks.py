@@ -270,3 +270,54 @@ def test_only_changed_document_is_processed(pipeline):
     mocks["downloadPdf"].assert_called_once()
     assert mocks["downloadPdf"].call_args.args[-1] == "CHANGED_EN"
     mocks["parseDocument"].assert_called_once()
+
+
+def test_refresh_search_data_twice(pipeline, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from compliance_search.ingestion.sync import refresh_search_data as refresh
+
+    metadata, mocks = pipeline
+
+    monkeypatch.setattr(
+        refresh, "loadDocumentApiSettings",
+        lambda: SimpleNamespace(
+            docsUrl="https://example.invalid",
+            gatewayKey="test-key",
+        ),
+    )
+    monkeypatch.setattr(
+        refresh, "loadDatabaseApiSettings",
+        lambda: SimpleNamespace(
+            supabaseUrl="https://example.invalid",
+            supabaseApiKey="test-key",
+        ),
+    )
+
+    document_sync = Mock(return_value={})
+    monkeypatch.setattr(refresh, "syncDocuments", document_sync)
+    monkeypatch.setattr(refresh, "updateChunks", sync.updateChunks)
+
+    refresh.refreshSearchData()
+
+    mocks["downloadPdf"].assert_called_once()
+    mocks["parseDocument"].assert_called_once()
+
+    metadata["indexed_fingerprint"] = (
+        mocks["updateTableField"].call_args.args[-1]
+    )
+
+    for name in ("downloadPdf", "parseDocument", "chunkDocument"):
+        mocks[name].reset_mock()
+
+    refresh.refreshSearchData()
+
+    assert document_sync.call_count == 2
+    mocks["downloadPdf"].assert_not_called()
+    mocks["parseDocument"].assert_not_called()
+    mocks["chunkDocument"].assert_not_called()
+
+    print("DEL-115: SECOND RUN PASSED")
+    print("PDF downloads: 0")
+    print("Docling calls: 0")
+    print("Chunking calls: 0")
