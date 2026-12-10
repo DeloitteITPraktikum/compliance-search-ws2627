@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Sync, processing, retrieval and the POST /ask API for the compliance search"
 requires-python = ">=3.12"
 dependencies = [
+    "docling>=2.0",
     "fastapi>=0.162.4",
     "openai>=1.60",
     "pypdf>=7.1.0",

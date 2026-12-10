@@ -1,7 +1,7 @@
 import pytest
 
-from compliance_search.processing.chunks import Chunk
-from compliance_search.retrieval.prompt_builder import (
+from compliance_search.models import Chunk
+from compliance_search.query.retrieval.prompt_builder import (
     SYSTEM_PROMPT,
     buildMessages,
     buildUserMessage,

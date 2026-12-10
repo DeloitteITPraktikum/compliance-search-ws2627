@@ -31,7 +31,7 @@ def sendMessages(
             :func:`createOpenAIClient`.
         settings: Chat settings supplying the model and reasoning effort.
         messages: Chat messages, typically built by
-            :func:`compliance_search.retrieval.prompt_builder.buildMessages`.
+            :func:`compliance_search.query.retrieval.prompt_builder.buildMessages`.
     
     Returns:
         Non-empty text content from the first completion choice.

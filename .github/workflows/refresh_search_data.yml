@@ -1,0 +1,129 @@
+# The workflow name is displayed in the GitHub Actions overview.
+name: Refresh search data (documents and chunks in Supabase)
+
+# Define the events that may start this workflow.
+on:
+  # Run once per day at 00:00 UTC.
+  # During German winter time this is 01:00; during summer time it is 02:00.
+  schedule:
+    - cron: "0 0 * * *"
+
+  # Allows a sync to be started manually from Actions -> Refresh search data -> Run workflow.
+  workflow_dispatch:
+
+# Grant only the repository permissions required by this workflow.
+permissions:
+  # The workflow only checks out code; synchronized data is stored in Supabase.
+  contents: read
+
+  # Required to open an issue when synchronization fails.
+  issues: write
+
+# Prevent multiple synchronization jobs from running simultaneously.
+concurrency:
+  group: refresh-search-data
+
+  # false means an already running sync is not canceled when another run starts.
+  cancel-in-progress: false
+
+jobs:
+  refresh_search_data:
+    # Each run uses a fresh Ubuntu runner hosted by GitHub.
+    runs-on: ubuntu-latest
+
+
+    # Stop the complete job if synchronization takes longer than 120 minutes.
+    # Docling parses every active PDF on the CPU each night; a long consolidated text
+    # (e.g. the CRR with several hundred pages) can take well over 30 minutes.
+    timeout-minutes: 120
+
+    steps:
+      - name: Check out the repo
+        # Download the repository at the commit that triggered the workflow.
+        # Scheduled runs normally use the default branch, usually main.
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        # Install uv and make it available in subsequent workflow steps.
+        # uv creates the project environment and installs the locked dependencies.
+        uses: astral-sh/setup-uv@v6
+        with:
+          # Keep downloaded packages (Docling pulls in torch) between runs.
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Cache the Docling models
+        # Docling downloads its layout and table models from Hugging Face on
+        # the first run. Keep them between runs instead of downloading them
+        # every night; a new uv.lock (new Docling version) starts a new cache.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: docling-models-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
+          restore-keys: docling-models-${{ runner.os }}-
+
+      - name: Refresh search data
+        env:
+          # Public address of the document API.
+          DOCS_URL: https://tud-docs.pgoell.com
+
+          # Team-wide API key stored as a GitHub Actions secret.
+          # It must not be committed directly into this workflow or repository.
+          GATEWAY_KEY: ${{ secrets.CI_GATEWAY_KEY }}
+
+          # Supabase credentials are separate from the Document API credentials.
+          SUPABASE_URL: https://lnzvigpjsxzxdlndesdb.supabase.co
+          SUPABASE_API_KEY: ${{ secrets.SUPABASE_API_KEY }}
+
+        # Run this step with Bash, as it is also used on Ubuntu runners.
+        shell: bash
+        run: |
+          # -e: stop immediately if a command exits unsuccessfully.
+          # -u: treat references to undefined variables as errors.
+          # -o pipefail: report an error if any command in a pipeline fails.
+          set -euo pipefail
+
+          # Check the secret before starting network requests or writing files.
+          # GitHub Secrets are not available on some untrusted pull request runs.
+          if [[ -z "${GATEWAY_KEY:-}" ]]; then
+            echo "::error::CI_GATEWAY_KEY is not configured"
+            exit 1
+          fi
+          if [[ -z "${SUPABASE_URL:-}" ]]; then
+            echo "::error::SUPABASE_URL is not configured"
+            exit 1
+          fi
+          if [[ -z "${SUPABASE_API_KEY:-}" ]]; then
+            echo "::error::SUPABASE_API_KEY is not configured"
+            exit 1
+          fi
+
+          # Sync the documents and PDFs to Supabase, then update the chunks.
+          uv run --project backend python backend/src/compliance_search/ingestion/sync/refresh_search_data.py
+
+      - name: Notify team on failure
+        # This step runs when one of the earlier steps fails.
+        # GitHub normally skips it after a successful run.
+        if: failure()
+        env:
+          # Temporary token provided by GitHub Actions for this workflow run.
+          # It is also limited by the issues: write permission above.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # Reuse one open issue for repeated failures instead of creating duplicates.
+          title="Search data refresh failed"
+          body="The search data refresh failed. Logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          issue_number="$(gh issue list \
+            --state open \
+            --search 'in:title "Search data refresh failed"' \
+            --limit 100 \
+            --json number,title \
+            --jq '.[] | select(.title == "Search data refresh failed") | .number' | head -n 1)"
+
+          if [[ -n "$issue_number" ]]; then
+            gh issue comment "$issue_number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
