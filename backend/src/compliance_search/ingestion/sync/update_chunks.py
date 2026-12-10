@@ -11,6 +11,7 @@ WARNING: This writes to the Supabase table ``chunks`` that the live app searches
 Needs SUPABASE_URL and SUPABASE_API_KEY. GATEWAY_KEY is used for the embeddings.
 """
 from typing import Any
+import argparse
 import hashlib
 import json
 import os
@@ -57,6 +58,8 @@ def updateChunks(
     supabaseUrl: str,
     supabaseApiKey: str,
     gatewayKey: str | None = None,
+    *,
+    force: bool = False,
 ) -> dict[str, Any]:
     """Process new and changed documents and remove inactive chunks."""
     session = startSession(
@@ -90,7 +93,8 @@ def updateChunks(
             fingerprint = documentFingerprint(metadata)
 
             if (
-                metadata.get("sha256")
+                not force
+                and metadata.get("sha256")
                 and metadata.get("indexed_fingerprint") == fingerprint
                 and documentId in storedDocumentIds
             ):
@@ -178,8 +182,13 @@ def updateChunks(
     return report
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Run the in-memory chunk update from environment variables."""
+
+    parser = argparse.ArgumentParser(description="Update document chunks.")
+    parser.add_argument("--force", action="store_true",
+                        help="Reprocess all active supported documents.")
+    args = parser.parse_args(argv)
 
     supabaseUrl = os.environ.get("SUPABASE_URL")
     supabaseApiKey = os.environ.get("SUPABASE_API_KEY")
@@ -198,6 +207,7 @@ def main() -> int:
             supabaseUrl=supabaseUrl,
             supabaseApiKey=supabaseApiKey,
             gatewayKey=gatewayKey,
+            force=args.force,
         )
     except Exception as error:
         print(f"In-memory chunk update failed: {error}")

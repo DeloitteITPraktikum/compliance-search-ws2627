@@ -349,3 +349,98 @@ def test_fingerprint_saved_before_next_download(pipeline):
     mocks["updateTableField"].assert_called_once()
     assert len(observed) == 1
     assert observed[0].args[-3] == metadata["id"]
+
+
+def test_force_reprocesses_unchanged_document(pipeline):
+    metadata, mocks = pipeline
+    metadata["indexed_fingerprint"] = sync.documentFingerprint(metadata)
+
+    report = sync.updateChunks(
+        URL, "fake-key", "fake-gateway", force=True
+    )
+
+    assert report["documents_processed"] == 1
+    assert report["documents_indexed"] == 1
+    assert report["documents_skipped"] == 0
+    mocks["downloadPdf"].assert_called_once()
+    mocks["parseDocument"].assert_called_once()
+    mocks["chunkDocument"].assert_called_once()
+    mocks["updateTableField"].assert_called_once()
+
+
+def test_force_does_not_process_unsupported_documents(pipeline):
+    metadata, mocks = pipeline
+    metadata["doc_type"] = "unsupported-test-type"
+
+    report = sync.updateChunks(
+        URL, "fake-key", "fake-gateway", force=True
+    )
+
+    assert report["documents_unsupported"] == 1
+    assert report["documents_processed"] == 0
+    mocks["downloadPdf"].assert_not_called()
+    mocks["updateTableField"].assert_not_called()
+
+
+def test_force_storage_failure_preserves_fingerprint(pipeline):
+    metadata, mocks = pipeline
+    metadata["indexed_fingerprint"] = sync.documentFingerprint(metadata)
+    mocks["updateAllChunks"].return_value = {"documents_failed": 1}
+
+    with pytest.raises(RuntimeError):
+        sync.updateChunks(
+            URL, "fake-key", "fake-gateway", force=True
+        )
+
+    mocks["updateTableField"].assert_not_called()
+
+
+@pytest.mark.parametrize("argv, expected", [
+    ([], False),
+    (["--force"], True),
+])
+def test_update_chunks_cli_force(monkeypatch, argv, expected):
+    monkeypatch.setenv("SUPABASE_URL", URL)
+    monkeypatch.setenv("SUPABASE_API_KEY", "fake-key")
+    monkeypatch.setenv("GATEWAY_KEY", "fake-gateway")
+
+    update = Mock(return_value={})
+    monkeypatch.setattr(sync, "updateChunks", update)
+
+    assert sync.main(argv) == 0
+    assert update.call_args.kwargs["force"] is expected
+
+
+@pytest.mark.parametrize("argv, expected", [
+    ([], False),
+    (["--force"], True),
+])
+def test_refresh_cli_force(monkeypatch, argv, expected):
+    from types import SimpleNamespace
+    from compliance_search.ingestion.sync import refresh_search_data as refresh
+
+    monkeypatch.setattr(
+        refresh, "loadDocumentApiSettings",
+        lambda: SimpleNamespace(
+            docsUrl="https://example.invalid",
+            gatewayKey="fake-key",
+        ),
+    )
+    monkeypatch.setattr(
+        refresh, "loadDatabaseApiSettings",
+        lambda: SimpleNamespace(
+            supabaseUrl=URL,
+            supabaseApiKey="fake-key",
+        ),
+    )
+
+    monkeypatch.setattr(
+        refresh, "syncDocuments", Mock(return_value={})
+    )
+
+    update = Mock(return_value={})
+    monkeypatch.setattr(refresh, "updateChunks", update)
+
+    refresh.main(argv)
+
+    assert update.call_args.kwargs["force"] is expected
