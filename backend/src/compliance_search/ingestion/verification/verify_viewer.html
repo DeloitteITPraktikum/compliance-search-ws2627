@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --panel-2: #f1f3f6; --border: #dde1e7; --text: #1d2430; --muted: #667085;
+  --accent: #2f6fde; --accent-soft: #e6eefc; --green: #1f8a4c; --green-soft: #e3f4ea; --red: #c8382e; --red-soft: #fbe7e5;
+  --amber: #b26b00; --amber-soft: #fdf1dc; --violet: #6d4bd1; --violet-soft: #eee8fc; --teal: #0f7d80; --teal-soft: #dff3f3;
+  --slate-soft: #eceff3; --pdf-bg: #e4e7ec; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c; --panel: #1b1f26; --panel-2: #222731; --border: #313846; --text: #e5e8ee; --muted: #9aa3b2;
+    --accent: #6c9cff; --accent-soft: #233150; --green: #4cc483; --green-soft: #1b3326; --red: #ff7a6e; --red-soft: #3d2120;
+    --amber: #f0b44c; --amber-soft: #3a2e17; --violet: #a993ff; --violet-soft: #2c2545; --teal: #4fd0d3; --teal-soft: #173538;
+    --slate-soft: #2a303b; --pdf-bg: #0f1115;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+/* top bar */
+#topbar { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+#topbar h1 { font-size: 14px; margin: 0; font-weight: 650; }
+#topbar .sub { color: var(--muted); font-size: 12px; }
+.stat { display: inline-flex; gap: 5px; align-items: baseline; color: var(--muted); font-size: 12px; }
+.stat b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.ok { background: var(--green-soft); color: var(--green); }
+.bad { background: var(--red-soft); color: var(--red); }
+.warn { background: var(--amber-soft); color: var(--amber); }
+.spacer { flex: 1; }
+.btn { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 3px 9px; }
+.btn:hover { background: var(--panel-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+#problems-list { display: none; position: absolute; top: 44px; left: 14px; z-index: 20; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; max-height: 50vh; overflow: auto; box-shadow: 0 8px 24px rgba(0,0,0,.15); font-family: var(--mono); font-size: 12px; }
+
+/* split */
+#main { flex: 1; display: flex; min-height: 0; }
+#left { width: 50%; display: flex; flex-direction: column; min-width: 240px; }
+#divider { width: 6px; cursor: col-resize; background: var(--border); flex: none; }
+#divider:hover, #divider.dragging { background: var(--accent); }
+#right { flex: 1; display: flex; flex-direction: column; min-width: 280px; }
+.toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.toolbar select, .toolbar input { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 3px 6px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--panel); padding: 3px 9px; border-right: 1px solid var(--border); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* pdf pane */
+#spanbar { display: flex; gap: 6px; align-items: center; padding: 5px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border); font-size: 12px; min-height: 31px; }
+#pdfstage { flex: 1; overflow: auto; scrollbar-gutter: stable; background: var(--pdf-bg); padding: 14px; position: relative; }
+.ppage { margin: 0 auto 18px; width: max-content; min-width: 100%; display: flex; flex-direction: column; align-items: center; }
+.ppage:last-child { margin-bottom: 0; }
+.plabel { font-size: 11px; color: var(--muted); padding: 0 0 4px; font-variant-numeric: tabular-nums; }
+.ppage.current .plabel { color: var(--accent); font-weight: 600; }
+.pframe { position: relative; flex: none; border-radius: 2px; outline: 2px solid transparent; outline-offset: 3px; transition: outline-color .15s; }
+.ppage.current .pframe { outline-color: var(--accent-soft); }
+.pframe img { position: absolute; left: 50%; top: 50%; max-width: none; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.18); transform-origin: center; }
+.pframe .pmissing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; background: var(--panel); color: var(--red); font-size: 12px; }
+
+/* document picker (verify_server only) */
+#docbar { display: flex; align-items: center; gap: 8px; padding: 6px 14px; background: var(--panel-2); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+#docbar[hidden] { display: none; }
+#doc-select { flex: 1; min-width: 220px; max-width: 760px; border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 3px 6px; }
+#doc-source.supabase { background: var(--green-soft); color: var(--green); }
+#doc-source.document_api { background: var(--violet-soft); color: var(--violet); }
+#doc-timing { background: var(--slate-soft); color: var(--muted); font-weight: 500; }
+#loading { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 12.5px; }
+#loading[hidden] { display: none; }
+#loading.error { border-color: var(--red); color: var(--red); border-radius: 10px; max-width: 80vw; }
+.spinner { width: 14px; height: 14px; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+#loading.error .spinner { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+body.busy #main { opacity: .55; pointer-events: none; transition: opacity .2s; }
+
+/* chunk pane */
+.pills { display: flex; gap: 5px; flex-wrap: wrap; }
+.pill { border: 1px solid var(--border); background: var(--panel); border-radius: 999px; padding: 2px 9px; font-size: 12px; white-space: nowrap; }
+.pill .n { color: var(--muted); margin-left: 3px; font-variant-numeric: tabular-nums; }
+.pill.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.pill.on .n { color: var(--accent); }
+#search { flex: 1; min-width: 150px; }
+#cards { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+#listinfo { color: var(--muted); font-size: 12px; padding: 0 2px; }
+.elementinfo { color: var(--muted); font-size: 12px; padding: 6px 10px; }
+.card { flex: none; background: var(--panel); border: 1px solid var(--border); border-radius: 9px; overflow: hidden; scroll-margin: 10px; }
+.card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.card.problem { border-left: 4px solid var(--red); }
+.chead { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 7px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border); cursor: pointer; }
+.chead .label { font-weight: 650; }
+.type-recital { background: var(--teal-soft); color: var(--teal); }
+.type-article { background: var(--accent-soft); color: var(--accent); }
+.type-annex { background: var(--violet-soft); color: var(--violet); }
+.type-paragraph { background: var(--amber-soft); color: var(--amber); }
+.type-module { background: var(--green-soft); color: var(--green); }
+.type-chapter { background: var(--red-soft); color: var(--red); }
+.key { font-family: var(--mono); font-size: 11px; }
+.meta { background: var(--slate-soft); color: var(--muted); font-weight: 500; }
+button.meta { border: 0; }
+button.meta:hover { color: var(--accent); }
+.chars { margin-left: auto; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.chars.near { color: var(--amber); font-weight: 600; }
+.crumbs { padding: 6px 12px 0; color: var(--muted); font-size: 11.5px; }
+.crumbs span + span::before { content: " › "; }
+.ctitle { padding: 2px 12px 0; font-weight: 650; }
+.problems { margin: 6px 12px 0; padding: 4px 8px; border-radius: 6px; background: var(--red-soft); color: var(--red); font-size: 12px; }
+.cbody { padding: 8px 12px 10px; overflow-wrap: anywhere; }
+.cbody p { margin: 0 0 6px; }
+.cbody p:last-child { margin-bottom: 0; }
+.fields { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0 0 6px; }
+.fields dt { color: var(--muted); font-weight: 600; font-size: 12px; }
+.fields dd { margin: 0; }
+.code { font-family: var(--mono); font-size: 12px; background: var(--slate-soft); border-radius: 4px; padding: 0 3px; }
+table.md { border-collapse: collapse; width: 100%; margin: 4px 0 8px; font-size: 12.5px; }
+table.md th, table.md td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
+table.md th { background: var(--panel-2); }
+pre.raw { margin: 0; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctx { background: var(--amber-soft); color: var(--amber); border-radius: 5px; padding: 3px 6px; margin-bottom: 6px; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; }
+.etext { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+.empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+/* pipeline pane: one row per Docling element, what each chunking step did to it */
+.pane { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.pane[hidden] { display: none; }
+#elements { flex: 1; overflow: auto; }
+table.trace { border-collapse: collapse; width: 100%; font-size: 12px; }
+table.trace th { position: sticky; top: 0; z-index: 1; background: var(--panel-2); text-align: left; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
+table.trace td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.trace tr { cursor: pointer; }
+table.trace tr:hover td { background: var(--panel-2); }
+table.trace tr.start td { border-top: 2px solid var(--accent); }
+table.trace tr.dropped td.text > span { color: var(--muted); text-decoration: line-through; }
+table.trace td.num { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.trace td.text { overflow-wrap: anywhere; width: 50%; }
+.result { display: flex; flex-wrap: wrap; gap: 4px; }
+.sec-start { color: var(--accent); font-weight: 600; font-size: 11px; }
+/* decisions (chunking/decisions.py): one colour per kind */
+.kind-fallback { background: var(--red-soft); color: var(--red); }
+.kind-fitted { background: var(--violet-soft); color: var(--violet); }
+.kind-heuristic { background: var(--amber-soft); color: var(--amber); }
+.kind-repair { background: var(--teal-soft); color: var(--teal); }
+.badge.decision { font-weight: 500; font-family: var(--mono); font-size: 11px; cursor: help; }
+.pill .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.pill .dot.kind-fallback { background: var(--red); } .pill .dot.kind-fitted { background: var(--violet); }
+.pill .dot.kind-heuristic { background: var(--amber); } .pill .dot.kind-repair { background: var(--teal); }
+.decision-info { margin: 6px 10px 0; padding: 6px 9px; border-radius: 6px; font-size: 12px; }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--panel); }
+.hint { color: var(--muted); font-size: 11.5px; }
+@media (max-width: 760px) {
+  body { overflow: auto; }
+  #main { flex-direction: column; }
+  #left { width: 100% !important; height: 60vh; }
+  #divider { display: none; }
+}
+</style>
+</head>
+<body>
+<div id="docbar" hidden>
+  <b>Document</b>
+  <select id="doc-select" title="Active documents with a parsing-chunking pipeline (● = already processed)"></select>
+  <button class="btn primary" id="doc-load" title="Download, parse, chunk and render the selected document">Load</button>
+  <button class="btn" id="doc-rerun" title="Download, parse, chunk and render again, ignoring the cache">Re-run</button>
+  <span class="badge" id="doc-source"></span>
+  <span class="badge" id="doc-timing" hidden></span>
+</div>
+<div id="loading" hidden><span class="spinner"></span><span id="loading-text"></span></div>
+<header id="topbar">
+  <div><h1 id="doc-title"></h1><div class="sub" id="doc-sub"></div></div>
+  <span class="stat">Chunks <b id="s-chunks"></b></span>
+  <span class="stat">Units <b id="s-units"></b></span>
+  <button class="badge" id="s-problems" style="border:0"></button>
+  <span class="stat">Max chars <b id="s-max"></b></span>
+  <div id="problems-list"></div>
+</header>
+<div id="main">
+  <section id="left">
+    <div class="toolbar">
+      <button class="btn" id="prev-page" title="Previous page (← or [)">‹ Prev</button>
+      <select id="page-select" title="Page (number of chunks on it)"></select>
+      <button class="btn" id="next-page" title="Next page (→ or ])">Next ›</button>
+      <input id="page-jump" type="number" min="1" style="width:58px" placeholder="Go" title="Jump to page">
+      <span class="spacer"></span>
+      <button class="btn" id="rotate" title="Rotate 90° clockwise (r) · reset (0)">⟳ 0°</button>
+      <span class="seg" id="zoom"></span>
+    </div>
+    <div id="spanbar"></div>
+    <div id="pdfstage"></div>
+  </section>
+  <div id="divider" title="Drag to resize, double-click to reset"></div>
+  <section id="right">
+    <div class="toolbar">
+      <span class="seg" id="pane"><button data-pane="chunks">Chunks</button><button data-pane="pipeline" title="Every Docling element and what each chunking step did to it">Pipeline</button></span>
+      <span class="seg" id="mode"><button data-mode="sync">Page Sync</button><button data-mode="all">Whole Document</button></span>
+    </div>
+    <div class="pane" id="chunks-pane">
+      <div class="toolbar">
+        <select id="template-select"></select>
+        <input id="search" type="search" placeholder="Search id, label, key, title, text…  ( / )">
+        <span class="seg" id="view"><button data-view="formatted">Formatted</button><button data-view="embedding">Embedding Text</button><button data-view="json">Raw JSON</button></span>
+      </div>
+      <div class="toolbar"><div class="pills" id="cats"></div></div>
+      <div id="cards"></div>
+    </div>
+    <div class="pane" id="pipeline-pane" hidden>
+      <div class="toolbar"><span class="hint">Step 1 · section</span><div class="pills" id="sections"></div></div>
+      <div class="toolbar">
+        <span class="hint">Result</span><div class="pills" id="outcomes"></div>
+        <input id="element-search" type="search" placeholder="Search element text…" style="flex:1;min-width:120px">
+      </div>
+      <div class="toolbar"><span class="hint" title="Rules that a person might decide differently: fallbacks, rules fitted to one document, guesses and Docling repairs (chunking/decisions.py)">Decisions</span><div class="pills" id="decisions"></div></div>
+      <div id="elements"></div>
+    </div>
+    <div class="toolbar hint"><span><kbd>←</kbd><kbd>→</kbd> pages · <kbd>j</kbd><kbd>k</kbd> chunks · <kbd>r</kbd> rotate · <kbd>0</kbd> unrotate · <kbd>/</kbd> search</span></div>
+  </section>
+</div>
+<script>window.__INTERACTIVE__ = __INTERACTIVE_FLAG__;</script>
+<script id="viewer-data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+// Static compare.html: the data is embedded above. verify_server: the page starts empty
+// (__INTERACTIVE__ = true) and loads a document's data from /api/documents/<id>/process.
+const INTERACTIVE = window.__INTERACTIVE__ === true;
+let DATA = null, CHUNKS = [], BY_ID = new Map(), PAGES = [];
+let ELEMENTS = [], SECTION_STARTS = new Set(); // pipeline trace rows (verify_server only)
+let DECISIONS = {}; // name -> {kind, step, text}: the explanations of chunking/decisions.py
+const PREF_KEY = "chunk-review-prefs"; // layout preferences only; name kept so saved settings survive
+const $ = id => document.getElementById(id);
+
+const CATEGORIES = [
+  ["all", "All", () => true],
+  ["recital", "Recitals", c => c.category === "recital"],
+  ["article", "Articles", c => c.category === "article"],
+  ["paragraph", "Paragraphs", c => c.category === "paragraph"],
+  ["module", "Modules", c => c.category === "module"],
+  ["chapter", "Chapters", c => c.category === "chapter"],
+  ["annex_general", "Annex I (General/Intros)", c => c.category === "annex_general"],
+  ["annex_column", "Annex I Columns (col:)", c => c.category === "annex_column"],
+  ["annex_other", "Annex II–IV", c => c.category === "annex_other"],
+  ["problems", "Problems", c => c.problems.length > 0],
+];
+const ZOOMS = [["fit", "Fit Width"], [0.75, "75%"], [1, "100%"], [1.25, "125%"], [1.5, "150%"]];
+const DOC_TYPES = ["delegated_regulation", "implementing_regulation", "regulation", "guideline", "circular"];
+const A4 = [595.28, 841.89]; // page size in points until the real size is known
+
+function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; } }
+function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ } }
+
+const prefs = load(PREF_KEY, {});
+const state = {
+  page: 1, mode: prefs.mode || "sync", cat: "all", template: "", query: "",
+  view: prefs.view || "formatted", zoom: prefs.zoom ?? "fit", rotate: 0, active: null,
+  pane: prefs.pane || "chunks", section: "", outcome: "all", decision: "", elementQuery: "",
+};
+function savePrefs() { save(PREF_KEY, { mode: state.mode, view: state.view, zoom: state.zoom, split: prefs.split, pane: state.pane }); }
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const pad = n => String(n).padStart(2, "0"); // same names as page_filename in verify_viewer.py
+const pagesOf = c => { const out = []; for (let p = c.page_start; p <= c.page_end; p++) out.push(p); return out; };
+const pageLabel = c => c.page_start === c.page_end ? `p. ${c.page_start}` : `pp. ${c.page_start}–${c.page_end}`;
+const onPage = (c, p) => c.page_start <= p && p <= c.page_end;
+const chunksOnPage = p => CHUNKS.filter(c => onPage(c, p));
+const pageUrl = p => (DATA.page_urls && DATA.page_urls[p - 1]) || `./pages/page_${pad(p)}.png`;
+
+/* ---------- loading a document ---------- */
+function setData(data, startPage) {
+  DATA = data; CHUNKS = data ? data.chunks : []; BY_ID = new Map(CHUNKS.map(c => [c.chunk_id, c]));
+  ELEMENTS = (data && data.elements) || [];
+  DECISIONS = (data && data.decisions) || {};
+  // The first element of every run of one section: there the section starts
+  SECTION_STARTS = new Set(ELEMENTS.filter((e, i) => i === 0 || e.section !== ELEMENTS[i - 1].section).map(e => e.position));
+  Object.assign(state, { page: 1, active: null, cat: "all", template: "", rotate: 0, section: "", outcome: "all", decision: "" });
+  $("problems-list").style.display = "none";
+  if (!data) return;
+  document.title = `PDF & Chunk Viewer · ${data.document_id}`;
+  renderHeader();
+  buildPageSelect();
+  buildTemplateSelect();
+  buildPdfStack();
+  setPage(startPage || 1, { force: true, instant: true });
+  renderRight();
+}
+function showEmpty(message) {
+  setData(null);
+  document.title = "PDF & Chunk Viewer";
+  $("doc-title").textContent = "PDF & Chunk Viewer";
+  $("doc-sub").textContent = message;
+  ["s-chunks", "s-units", "s-max"].forEach(id => $(id).textContent = "–");
+  $("s-problems").className = "badge"; $("s-problems").textContent = "";
+  $("page-select").innerHTML = ""; $("template-select").innerHTML = ""; $("cats").innerHTML = "";
+  $("sections").innerHTML = ""; $("outcomes").innerHTML = ""; $("elements").innerHTML = `<div class="empty">${esc(message)}</div>`;
+  $("spanbar").innerHTML = "";
+  PAGES = [];
+  $("pdfstage").innerHTML = `<div class="empty">${esc(message)}</div>`;
+  $("cards").innerHTML = `<div class="empty">${esc(message)}</div>`;
+}
+
+/* ---------- top bar ---------- */
+function renderHeader() {
+  $("doc-title").textContent = DATA.context || DATA.document_id;
+  $("doc-sub").textContent = `${DATA.document_id} · ${DATA.doc_type} · version ${DATA.version} · ${DATA.pdf_name} · ${DATA.page_count} pages`;
+  $("s-chunks").textContent = DATA.chunk_count;
+  $("s-units").textContent = DATA.unit_count;
+  const n = DATA.problems.length, badge = $("s-problems");
+  badge.className = "badge " + (n ? "bad" : "ok");
+  badge.textContent = `check_chunks: ${n} problem${n === 1 ? "" : "s"}`;
+  badge.title = n ? "Show problems" : "find_problems found nothing";
+  $("problems-list").innerHTML = DATA.problems.map(esc).join("<br>");
+  $("s-max").textContent = `${DATA.max_chars.toLocaleString("en")} / ${DATA.char_limit.toLocaleString("en")}`;
+}
+
+/* ---------- PDF pane: every page stacked, scrollable ---------- */
+function buildPageSelect() {
+  const sel = $("page-select");
+  sel.innerHTML = "";
+  for (let p = 1; p <= DATA.page_count; p++) {
+    const n = chunksOnPage(p).length;
+    sel.add(new Option(`Page ${p} of ${DATA.page_count} · ${n} chunk${n === 1 ? "" : "s"}`, p));
+  }
+  $("page-jump").max = DATA.page_count;
+}
+function buildPdfStack() {
+  const stage = $("pdfstage");
+  const html = [];
+  for (let p = 1; p <= DATA.page_count; p++) {
+    html.push(`<div class="ppage" data-page="${p}"><div class="plabel">Page ${p}</div>` +
+      `<div class="pframe"><img loading="lazy" decoding="async" alt="PDF page ${p}" src="${esc(pageUrl(p))}"></div></div>`);
+  }
+  stage.innerHTML = html.join("");
+  PAGES = [...stage.querySelectorAll(".ppage")];
+  PAGES.forEach((el, i) => {
+    const img = el.querySelector("img");
+    // Without page_sizes the A4 placeholder is replaced by the image's own size once it loads
+    img.addEventListener("load", () => { if (!knownSize(i + 1)) layoutPage(i + 1, availableWidth()); });
+    img.addEventListener("error", () => {
+      if (el.querySelector(".pmissing")) return;
+      el.querySelector(".pframe").insertAdjacentHTML("beforeend",
+        `<div class="pmissing">Missing ${esc(img.getAttribute("src"))}${INTERACTIVE ? " — try Re-run" : " — run verify_viewer.py"}</div>`);
+    });
+  });
+  applyZoom();
+}
+const knownSize = p => DATA.page_sizes && DATA.page_sizes[p - 1];
+function pageSize(p) {
+  const size = knownSize(p);
+  if (size) return size;
+  const img = PAGES[p - 1].querySelector("img");
+  // rendered at scale 2 (RENDER_SCALE), so half the pixels are PDF points
+  return img.naturalWidth ? [img.naturalWidth / 2, img.naturalHeight / 2] : A4;
+}
+function availableWidth() {
+  const stage = $("pdfstage"), cs = getComputedStyle(stage);
+  return Math.max(50, stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+}
+// Sizes one page image and its frame. The image is rotated with a CSS transform,
+// which does not change its layout box, so the frame takes the rotated size
+// (width and height swapped at 90°/270°) and the image is centred inside it.
+function layoutPage(p, avail) {
+  const frame = PAGES[p - 1].querySelector(".pframe"), img = frame.querySelector("img");
+  const [pw, ph] = pageSize(p);
+  const sideways = state.rotate % 180 !== 0;
+  const w = state.zoom === "fit" ? (sideways ? avail * pw / ph : avail) : pw * 96 / 72 * state.zoom;
+  const h = w * ph / pw;
+  img.style.width = w + "px"; img.style.height = h + "px";
+  img.style.transform = `translate(-50%, -50%) rotate(${state.rotate}deg)`;
+  frame.style.width = (sideways ? h : w) + "px";
+  frame.style.height = (sideways ? w : h) + "px";
+}
+// Applies zoom and rotation to every page and keeps the same spot of the current page in view.
+function applyZoom() {
+  document.querySelectorAll("#zoom button").forEach(b => b.classList.toggle("on", String(state.zoom) === b.dataset.zoom));
+  $("rotate").textContent = `⟳ ${state.rotate}°`;
+  $("rotate").classList.toggle("on", state.rotate !== 0);
+  if (!PAGES.length) return;
+  const stage = $("pdfstage"), anchor = PAGES[state.page - 1];
+  const before = anchor ? (stage.scrollTop - anchor.offsetTop) / Math.max(1, anchor.offsetHeight) : 0;
+  const avail = availableWidth();
+  for (let p = 1; p <= PAGES.length; p++) layoutPage(p, avail);
+  if (anchor) { lockSpy(); stage.scrollTop = anchor.offsetTop + before * anchor.offsetHeight; }
+}
+function rotatePdf(deg) {
+  state.rotate = deg === 0 ? 0 : (state.rotate + deg) % 360;
+  applyZoom();
+}
+
+// Scroll-spy: the page that crosses the upper third of the pane is the current page.
+// While the pane scrolls because of a button, the spy is paused so the page does not jitter.
+let spyPaused = false, spyTimer = null, spyFrame = 0;
+function lockSpy(ms = 300) { spyPaused = true; clearTimeout(spyTimer); spyTimer = setTimeout(() => { spyPaused = false; spy(); }, ms); }
+function onPdfScroll() {
+  if (spyPaused) { lockSpy(150); return; } // still moving: wait until 150 ms after the last scroll event
+  if (spyFrame) return;
+  spyFrame = requestAnimationFrame(() => { spyFrame = 0; spy(); });
+}
+function spy() {
+  if (!PAGES.length) return;
+  const stage = $("pdfstage");
+  let p;
+  if (stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 2) p = PAGES.length;
+  else {
+    const line = stage.scrollTop + stage.clientHeight / 3;
+    let lo = 0, hi = PAGES.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (PAGES[mid].offsetTop <= line) lo = mid; else hi = mid - 1; }
+    p = lo + 1;
+  }
+  if (p !== state.page) setPage(p, { fromScroll: true });
+}
+function scrollToPage(p, instant) {
+  const el = PAGES[p - 1]; if (!el) return;
+  lockSpy();
+  $("pdfstage").scrollTo({ top: Math.max(0, el.offsetTop - 8), behavior: instant ? "auto" : "smooth" });
+}
+function setPage(p, opts = {}) {
+  if (!DATA) return;
+  p = Math.max(1, Math.min(DATA.page_count, p));
+  if (!opts.fromScroll) scrollToPage(p, opts.instant);
+  if (p === state.page && !opts.force) return;
+  state.page = p;
+  const hash = (INTERACTIVE ? `doc=${encodeURIComponent(DATA.document_id)}&` : "") + "page=" + p;
+  try { history.replaceState(null, "", "#" + hash); } catch (e) { /* file:// in some browsers */ }
+  PAGES.forEach((el, i) => el.classList.toggle("current", i + 1 === p));
+  $("page-select").value = p;
+  $("prev-page").disabled = p <= 1;
+  $("next-page").disabled = p >= DATA.page_count;
+  if (state.mode === "sync") renderRight();
+  else renderSpanbar();
+}
+function renderSpanbar() {
+  if (!DATA) return;
+  const bar = $("spanbar"), c = state.active && BY_ID.get(state.active);
+  const n = chunksOnPage(state.page).length;
+  if (!c) { bar.innerHTML = `<span class="hint">Page ${state.page} · ${n} chunk${n === 1 ? "" : "s"} on this page. Select a chunk to see its page span.</span>`; return; }
+  const pills = pagesOf(c).map(p => `<button class="pill ${p === state.page ? "on" : ""}" data-goto="${p}">p. ${p}</button>`).join("");
+  bar.innerHTML = `<b>${esc(c.label)}</b><span class="hint">part ${c.chunk_part}/${c.chunk_count}</span>${pills}` +
+    (onPage(c, state.page) ? "" : `<span class="badge warn">not on this page</span>`);
+}
+
+/* ---------- chunk list ---------- */
+function filtered() {
+  const q = state.query.trim().toLowerCase();
+  const cat = CATEGORIES.find(([k]) => k === state.cat)[2];
+  return CHUNKS.filter(c => {
+    if (state.mode === "sync" && !onPage(c, state.page)) return false;
+    if (!cat(c)) return false;
+    if (state.template && c.template !== state.template) return false;
+    if (!q) return true;
+    return [c.chunk_id, c.label, c.grader_key, c.title, c.headings.join(" "), c.text].some(v => String(v ?? "").toLowerCase().includes(q));
+  });
+}
+function renderFilters() {
+  const base = CHUNKS.filter(c => (state.mode !== "sync" || onPage(c, state.page)) && (!state.template || c.template === state.template));
+  $("cats").innerHTML = CATEGORIES.map(([key, label, test]) => {
+    const n = base.filter(test).length;
+    if (key === "problems" && !DATA.problems.length) return "";
+    return `<button class="pill ${state.cat === key ? "on" : ""}" data-cat="${key}">${label}<span class="n">${n}</span></button>`;
+  }).join("");
+  document.querySelectorAll("#view button").forEach(b => b.classList.toggle("on", b.dataset.view === state.view));
+}
+function buildTemplateSelect() {
+  const counts = {};
+  CHUNKS.forEach(c => { if (c.template) counts[c.template] = (counts[c.template] || 0) + 1; });
+  const sel = $("template-select");
+  sel.innerHTML = "";
+  sel.add(new Option("All templates", ""));
+  Object.keys(counts).sort().forEach(t => sel.add(new Option(`${t} (${counts[t]})`, t)));
+  sel.hidden = !Object.keys(counts).length;
+}
+
+function inline(s) { return esc(s).replace(/\b([A-Z]_\d\d\.\d\d(?:\.\d{4})?)\b/g, '<span class="code">$1</span>'); }
+// "Name: value" lines of a column definition; the names come from the table header of the document
+const FIELD = /^([A-ZÄÖÜ][^:|\n]{0,40}):(?:\s+(.*))?$/;
+const fieldRun = (lines, i) => { let n = 0; while (i + n < lines.length && FIELD.test(lines[i + n])) n++; return n; };
+function formatText(text) {
+  const lines = text.split("\n"), out = [];
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i];
+    if (line.trim().startsWith("|")) {
+      const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) rows.push(lines[i++]);
+      out.push(mdTable(rows));
+    } else if (fieldRun(lines, i) >= 2) {
+      const items = [];
+      for (let n = fieldRun(lines, i); n > 0; n--) { const m = lines[i++].match(FIELD); items.push(`<dt>${esc(m[1])}</dt><dd>${inline(m[2] || "")}</dd>`); }
+      out.push(`<dl class="fields">${items.join("")}</dl>`);
+    } else {
+      if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+      i++;
+    }
+  }
+  return out.join("");
+}
+function mdTable(rows) {
+  const cells = r => { let s = r.trim(); if (s.startsWith("|")) s = s.slice(1); if (s.endsWith("|")) s = s.slice(0, -1); return s.split("|").map(x => x.trim()); };
+  const isSep = r => /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(r.trim());
+  let head = null, body = rows;
+  if (rows.length > 1 && isSep(rows[1])) { head = cells(rows[0]); body = rows.slice(2); }
+  body = body.filter(r => !isSep(r));
+  return `<table class="md">${head ? `<thead><tr>${head.map(h => `<th>${inline(h)}</th>`).join("")}</tr></thead>` : ""}` +
+    `<tbody>${body.map(r => `<tr>${cells(r).map(x => `<td>${inline(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+function bodyHtml(c) {
+  if (state.view === "json") {
+    const raw = {}; for (const [k, v] of Object.entries(c)) if (!["grader_key", "problems", "category", "template", "chars"].includes(k)) raw[k] = v;
+    return `<pre class="raw">${esc(JSON.stringify(raw, null, 2))}</pre>`;
+  }
+  if (state.view === "embedding") {
+    const nl = c.embedding_text.indexOf("\n");
+    const ctx = nl < 0 ? c.embedding_text : c.embedding_text.slice(0, nl), rest = nl < 0 ? "" : c.embedding_text.slice(nl + 1);
+    return `<div class="ctx" title="Context line (line 1)">${esc(ctx)}</div><div class="etext">${esc(rest)}</div>`;
+  }
+  return formatText(c.text);
+}
+function cardHtml(c) {
+  const cls = ["card", c.chunk_id === state.active ? "active" : "", c.problems.length ? "problem" : ""].join(" ");
+  const key = c.grader_key ? `<span class="badge ok key" title="keys.normalize_article">${esc(c.grader_key)}</span>` : `<span class="badge bad key">INVALID</span>`;
+  const near = c.chars > DATA.char_limit * 0.9 ? "near" : "";
+  return `<article class="${cls}" data-id="${esc(c.chunk_id)}">
+    <div class="chead" title="${esc(c.chunk_id)}">
+      <span class="badge type-${esc(c.unit_type)}">${esc(c.unit_type)}</span>
+      <span class="label">${esc(c.label)}</span>${key}
+      <button class="badge meta" data-goto="${c.page_start}" title="Show in PDF">${pageLabel(c)}</button>
+      <span class="badge meta">part ${c.chunk_part}/${c.chunk_count}</span>
+      <span class="chars ${near}">${c.chars.toLocaleString("en")} chars</span>
+    </div>
+    ${c.headings.length ? `<div class="crumbs">${c.headings.map(h => `<span>${esc(h)}</span>`).join("")}</div>` : ""}
+    ${c.title ? `<div class="ctitle">${esc(c.title)}</div>` : ""}
+    ${c.problems.length ? `<div class="problems">${c.problems.map(esc).join("<br>")}</div>` : ""}
+    <div class="cbody">${bodyHtml(c)}</div>
+  </article>`;
+}
+function renderCards(opts = {}) {
+  if (!DATA) return;
+  renderFilters();
+  const list = filtered(), box = $("cards"), top = box.scrollTop;
+  const where = state.mode === "sync" ? `on page ${state.page}` : "in total";
+  box.innerHTML = `<div id="listinfo">${list.length} chunk${list.length === 1 ? "" : "s"} ${where}</div>` +
+    (list.length ? list.map(cardHtml).join("") : `<div class="empty">No chunks match ${state.mode === "sync" ? "on this page" : "these filters"}.</div>`);
+  box.scrollTop = opts.keepScroll ? top : 0;
+  renderSpanbar();
+}
+function updateCard(id) {
+  const old = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+  if (!old) return;
+  const tmp = document.createElement("div"); tmp.innerHTML = cardHtml(BY_ID.get(id)); old.replaceWith(tmp.firstElementChild);
+}
+function setActive(id, opts = {}) {
+  const prev = state.active; state.active = id;
+  if (prev) updateCard(prev);
+  updateCard(id);
+  const c = BY_ID.get(id);
+  if (opts.jump && (!onPage(c, state.page) || state.mode === "all")) setPage(c.page_start);
+  renderSpanbar();
+  const el = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+  if (el && opts.scroll) el.scrollIntoView({ block: "nearest" });
+}
+function step(dir) {
+  let list = filtered();
+  let i = list.findIndex(c => c.chunk_id === state.active);
+  if (i < 0) i = dir > 0 ? -1 : list.length;
+  let next = list[i + dir];
+  if (!next && state.mode === "sync") {
+    // walk to the next page that has matching chunks
+    const current = state.page;
+    let target = null;
+    for (let p = current + dir; p >= 1 && p <= DATA.page_count; p += dir) {
+      state.page = p; list = filtered();
+      if (list.length) { next = dir > 0 ? list[0] : list[list.length - 1]; target = p; break; }
+    }
+    state.page = current;
+    if (target) setPage(target);
+  }
+  if (next) setActive(next.chunk_id, { scroll: true, jump: state.mode === "all" });
+}
+/* ---------- right pane: chunks or pipeline ---------- */
+function renderRight() {
+  $("chunks-pane").hidden = state.pane !== "chunks";
+  $("pipeline-pane").hidden = state.pane !== "pipeline";
+  document.querySelectorAll("#pane button").forEach(b => b.classList.toggle("on", b.dataset.pane === state.pane));
+  document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", b.dataset.mode === state.mode));
+  if (state.pane === "chunks") renderCards();
+  else { renderPipeline(); renderSpanbar(); }
+}
+
+/* ---------- pipeline pane: every Docling element, what each chunking step did to it ---------- */
+// Only these sections become units (chunker.py, step 2); the others are skipped on purpose
+const CHUNKED_SECTIONS = ["recitals", "enacting_terms", "annex",
+  "compliance_reporting", "subject_scope_definitions", "implementation", "guidelines", // guidelines
+  "general_part_AT", "special_part_BT", "requirements"]; // circulars
+const OUTCOMES = [
+  ["all", "All", () => true],
+  ["chunk", "In a chunk", e => e.chunk_ids.length > 0],
+  ["no_unit", "Kept, in no unit", e => !e.drop_reason && !e.chunk_ids.length && CHUNKED_SECTIONS.includes(e.section)],
+  ["skipped", "Section not chunked", e => !e.drop_reason && !CHUNKED_SECTIONS.includes(e.section)],
+  ["dropped", "Dropped", e => !!e.drop_reason],
+];
+const elementsInView = () => ELEMENTS.filter(e => state.mode !== "sync" || e.page === state.page);
+const shortChunkId = id => id.split("#").slice(1).join("#"); // without the document id
+function resultHtml(e) {
+  if (e.drop_reason) return `<span class="badge bad">dropped: ${esc(e.drop_reason)}</span>`;
+  if (e.chunk_ids.length) return e.chunk_ids.map(id =>
+    `<button class="badge ok key" data-chunk="${esc(id)}" title="Show this chunk">${esc(shortChunkId(id))}</button>`).join("");
+  if (!CHUNKED_SECTIONS.includes(e.section)) return `<span class="badge meta">${esc(e.section)} is not chunked</span>`;
+  return `<span class="badge warn" title="Fine for a heading or title: it becomes the label, title or headings of a unit. Any other text here is lost.">kept, in no unit</span>`;
+}
+function decisionBadge(name) {
+  const d = DECISIONS[name] || { kind: "heuristic", step: "", text: "" };
+  return `<span class="badge decision kind-${esc(d.kind)}" title="${esc(`${d.kind} · step ${d.step}\n${d.text}`)}">${esc(name)}</span>`;
+}
+function elementRowHtml(e) {
+  const start = SECTION_STARTS.has(e.position);
+  const text = e.label === "table" ? `<span class="hint">[table]</span>`
+    : `<span title="${esc(e.text)}">${esc(e.text.length > 300 ? e.text.slice(0, 299) + "…" : e.text)}</span>`;
+  return `<tr class="${start ? "start" : ""} ${e.drop_reason ? "dropped" : ""}" data-page="${e.page ?? ""}">
+    <td class="num">${e.position}</td><td class="num">${e.page ?? "–"}</td>
+    <td><span class="badge meta">${esc(e.label)}</span></td>
+    <td class="text">${start ? `<div class="sec-start">▶ ${esc(e.section)} starts here</div>` : ""}${text}</td>
+    <td><span class="badge meta">${esc(e.section)}</span></td>
+    <td><div class="result">${resultHtml(e)}${(e.decisions || []).map(decisionBadge).join("")}</div></td></tr>`;
+}
+function renderPipeline() {
+  if (!DATA) return;
+  if (!ELEMENTS.length) {
+    $("sections").innerHTML = ""; $("outcomes").innerHTML = ""; $("decisions").innerHTML = "";
+    $("elements").innerHTML = `<div class="empty">No pipeline trace: open the document in verify_server.py.</div>`;
+    return;
+  }
+  const base = elementsInView();
+  const sections = [...new Set(ELEMENTS.map(e => e.section))]; // in document order
+  $("sections").innerHTML = [["", "All"], ...sections.map(name => [name, name])].map(([key, label]) => {
+    const n = base.filter(e => !key || e.section === key).length;
+    return `<button class="pill ${state.section === key ? "on" : ""}" data-section="${esc(key)}">${esc(label)}<span class="n">${n}</span></button>`;
+  }).join("");
+  const inSection = base.filter(e => !state.section || e.section === state.section);
+  $("outcomes").innerHTML = OUTCOMES.map(([key, label, test]) =>
+    `<button class="pill ${state.outcome === key ? "on" : ""}" data-outcome="${key}">${label}<span class="n">${inSection.filter(test).length}</span></button>`).join("");
+  const test = OUTCOMES.find(([key]) => key === state.outcome)[2];
+  // Decision pills: every decision that fired in the section, in the order of decisions.py
+  const withOutcome = inSection.filter(test);
+  const fired = Object.keys(DECISIONS).filter(name => withOutcome.some(e => (e.decisions || []).includes(name)));
+  if (state.decision && state.decision !== "any" && !fired.includes(state.decision)) fired.push(state.decision);
+  const decisionTest = key => e => !key || (key === "any" ? (e.decisions || []).length > 0 : (e.decisions || []).includes(key));
+  $("decisions").innerHTML = [["", "All", ""], ["any", "Any decision", ""], ...fired.map(name => [name, name, (DECISIONS[name] || {}).kind])]
+    .map(([key, label, kind]) => `<button class="pill ${state.decision === key ? "on" : ""}" data-decision="${esc(key)}"` +
+      `${kind ? ` title="${esc(`${kind} · step ${DECISIONS[key].step}\n${DECISIONS[key].text}`)}"` : ""}>` +
+      `${kind ? `<span class="dot kind-${esc(kind)}"></span>` : ""}${esc(label)}<span class="n">${withOutcome.filter(decisionTest(key)).length}</span></button>`).join("");
+  const q = state.elementQuery.trim().toLowerCase();
+  const list = withOutcome.filter(e => decisionTest(state.decision)(e) && (!q || e.text.toLowerCase().includes(q)));
+  const chosen = DECISIONS[state.decision];
+  const info = chosen ? `<div class="decision-info kind-${esc(chosen.kind)}"><b>${esc(state.decision)}</b> · ${esc(chosen.kind)} · step ${esc(chosen.step)}<br>${esc(chosen.text)}</div>` : "";
+  const where = state.mode === "sync" ? `on page ${state.page}` : "in the document";
+  $("elements").innerHTML = info + `<div class="elementinfo">${list.length} element${list.length === 1 ? "" : "s"} ${where}</div>` +
+    (list.length ? `<table class="trace"><thead><tr><th>#</th><th>Page</th><th>Docling label</th><th>Text</th><th>Section</th><th>Result</th></tr></thead>` +
+      `<tbody>${list.map(elementRowHtml).join("")}</tbody></table>` : `<div class="empty">No elements match.</div>`);
+  $("elements").scrollTop = 0;
+}
+// From a pipeline row to its chunk: switch to the chunk list of the whole document and select it
+function showChunk(id) {
+  Object.assign(state, { pane: "chunks", mode: "all", cat: "all", template: "", query: "" });
+  $("search").value = ""; $("template-select").value = "";
+  savePrefs();
+  renderRight();
+  setActive(id, { scroll: true, jump: true });
+}
+
+/* ---------- document picker (verify_server only) ---------- */
+const docs = { list: [], busy: false, timer: null };
+async function api(path, options) {
+  const response = await fetch(path, options);
+  let body = null;
+  try { body = await response.json(); } catch (e) { /* not JSON */ }
+  if (!response.ok) throw new Error((body && body.detail) || `${response.status} ${response.statusText}`);
+  return body;
+}
+function docOptionText(d) {
+  const title = d.title && d.title.length > 90 ? d.title.slice(0, 89) + "…" : (d.title || "");
+  return `${d.cached ? "● " : "○ "}${d.id} · ${d.language || "?"} · ${d.pages ?? "?"}p · ${title}`;
+}
+function buildDocSelect(selected) {
+  const sel = $("doc-select");
+  sel.innerHTML = `<option value="">Select a document…</option>`;
+  for (const type of [...DOC_TYPES, ...new Set(docs.list.map(d => d.doc_type).filter(t => !DOC_TYPES.includes(t)))]) {
+    const group = docs.list.filter(d => d.doc_type === type);
+    if (!group.length) continue;
+    const og = document.createElement("optgroup"); og.label = `${type} (${group.length})`;
+    group.forEach(d => { const o = new Option(docOptionText(d), d.id); o.title = d.title || ""; og.appendChild(o); });
+    sel.appendChild(og);
+  }
+  sel.value = selected || "";
+}
+function showLoading(text, error) {
+  const box = $("loading");
+  clearInterval(docs.timer);
+  box.hidden = false; box.classList.toggle("error", !!error);
+  if (error) { $("loading-text").textContent = text; box.title = "Click to close"; return; }
+  const started = performance.now();
+  const tick = () => { $("loading-text").textContent = `${text} ${Math.round((performance.now() - started) / 1000)}s`; };
+  tick(); docs.timer = setInterval(tick, 1000);
+}
+function hideLoading() { clearInterval(docs.timer); $("loading").hidden = true; }
+function setBusy(busy) {
+  docs.busy = busy;
+  document.body.classList.toggle("busy", busy);
+  ["doc-load", "doc-rerun", "doc-select"].forEach(id => $(id).disabled = busy);
+}
+async function processDoc(id, force) {
+  if (!id || docs.busy) return;
+  const doc = docs.list.find(d => d.id === id);
+  setBusy(true);
+  const slow = force || !(doc && doc.cached) ? " (Docling, the first run takes minutes)" : "";
+  showLoading(`${force ? "Re-running" : "Loading, parsing & chunking"} ${id}${slow}…`);
+  try {
+    const data = await api(`/api/documents/${encodeURIComponent(id)}/process?force=${force}`, { method: "POST" });
+    hideLoading();
+    const hashPage = +((location.hash.match(/[#&]doc=([^&]+)/) || [])[1] === encodeURIComponent(id) && (location.hash.match(/page=(\d+)/) || [])[1]);
+    setData(data, hashPage || 1);
+    const t = data.timing || {};
+    const timing = $("doc-timing");
+    timing.hidden = false;
+    timing.textContent = `parsed in ${t.parse_chunk_s ?? "?"}s · ${data.chunk_count} chunks`;
+    timing.title = `download ${t.download_s}s · parse & chunk ${t.parse_chunk_s}s · render ${t.render_s}s · total ${t.total_s}s`;
+    if (doc && !doc.cached) { doc.cached = true; buildDocSelect(id); }
+    $("doc-select").value = id;
+  } catch (e) {
+    showLoading(`Could not load ${id}: ${e.message}`, true);
+  } finally {
+    setBusy(false);
+  }
+}
+async function initInteractive() {
+  $("docbar").hidden = false;
+  showEmpty("Loading the document list…");
+  let res;
+  try { res = await api("/api/documents"); }
+  catch (e) { showEmpty("Could not load the document list."); showLoading(`Could not load the document list: ${e.message}`, true); return; }
+  docs.list = res.documents || [];
+  const src = $("doc-source");
+  src.className = "badge " + (res.source || "");
+  src.textContent = res.source === "supabase" ? "Supabase" : res.source === "document_api" ? "Document API" : String(res.source || "");
+  src.title = `${docs.list.length} active documents with a parsing-chunking pipeline`;
+  const fromHash = decodeURIComponent((location.hash.match(/[#&]doc=([^&]+)/) || [])[1] || "");
+  const pick = [fromHash, "32024R2956_EN"].map(id => docs.list.find(d => d.id === id && d.cached)).find(Boolean)
+    || docs.list.find(d => d.cached);
+  buildDocSelect(pick && pick.id);
+  if (pick) processDoc(pick.id, false);
+  else showEmpty("Select a document above to parse & view.");
+}
+
+/* ---------- events ---------- */
+function wire() {
+  $("prev-page").onclick = () => setPage(state.page - 1);
+  $("next-page").onclick = () => setPage(state.page + 1);
+  $("page-select").onchange = e => setPage(+e.target.value);
+  $("page-jump").onchange = e => { if (e.target.value) setPage(+e.target.value); e.target.value = ""; };
+  $("rotate").onclick = () => rotatePdf(90);
+  $("zoom").innerHTML = ZOOMS.map(([z, label]) => `<button data-zoom="${z}">${label}</button>`).join("");
+  $("pdfstage").addEventListener("scroll", onPdfScroll, { passive: true });
+  let resizeFrame = 0;
+  new ResizeObserver(() => {
+    if (state.zoom !== "fit" || resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; applyZoom(); });
+  }).observe($("pdfstage"));
+  $("zoom").onclick = e => { const b = e.target.closest("button"); if (!b) return; state.zoom = b.dataset.zoom === "fit" ? "fit" : +b.dataset.zoom; savePrefs(); applyZoom(); };
+  $("mode").onclick = e => { const b = e.target.closest("button"); if (!b) return; state.mode = b.dataset.mode; savePrefs(); renderRight();
+    if (state.pane === "chunks" && state.mode === "all" && state.active) document.querySelector(`.card[data-id="${CSS.escape(state.active)}"]`)?.scrollIntoView({ block: "center" }); };
+  $("pane").onclick = e => { const b = e.target.closest("button"); if (!b || !DATA) return; state.pane = b.dataset.pane; savePrefs(); renderRight(); };
+  $("sections").onclick = e => { const b = e.target.closest("[data-section]"); if (!b) return; state.section = b.dataset.section; renderPipeline(); };
+  $("outcomes").onclick = e => { const b = e.target.closest("[data-outcome]"); if (!b) return; state.outcome = b.dataset.outcome; renderPipeline(); };
+  $("decisions").onclick = e => { const b = e.target.closest("[data-decision]"); if (!b) return; state.decision = b.dataset.decision; renderPipeline(); };
+  $("element-search").oninput = e => { state.elementQuery = e.target.value; renderPipeline(); };
+  $("elements").onclick = e => {
+    const chunkButton = e.target.closest("[data-chunk]");
+    if (chunkButton) { showChunk(chunkButton.dataset.chunk); return; }
+    const row = e.target.closest("tr[data-page]");
+    if (row && row.dataset.page && !window.getSelection().toString()) setPage(+row.dataset.page);
+  };
+  $("view").onclick = e => { const b = e.target.closest("button"); if (!b) return; state.view = b.dataset.view; savePrefs(); renderCards({ keepScroll: true }); };
+  $("cats").onclick = e => { const b = e.target.closest("button"); if (!b) return; state.cat = b.dataset.cat; renderCards(); };
+  $("template-select").onchange = e => { state.template = e.target.value; renderCards(); };
+  $("search").oninput = e => { state.query = e.target.value; renderCards(); };
+  $("spanbar").onclick = e => { const b = e.target.closest("[data-goto]"); if (b) setPage(+b.dataset.goto); };
+  $("s-problems").onclick = () => { if (!DATA || !DATA.problems.length) return; const l = $("problems-list"); l.style.display = l.style.display === "block" ? "none" : "block"; };
+  $("doc-select").onchange = e => processDoc(e.target.value, false);
+  $("doc-load").onclick = () => processDoc($("doc-select").value, false);
+  $("doc-rerun").onclick = () => processDoc($("doc-select").value, true);
+  $("loading").onclick = () => { if ($("loading").classList.contains("error")) hideLoading(); };
+
+  const cards = $("cards");
+  cards.onclick = e => {
+    const card = e.target.closest(".card"); if (!card) return;
+    const id = card.dataset.id;
+    const go = e.target.closest("[data-goto]");
+    if (go) { setActive(id); setPage(+go.dataset.goto); return; }
+    if (e.target.closest("pre, .cbody") && window.getSelection().toString()) return;
+    if (id !== state.active) setActive(id, { jump: state.mode === "all" });
+  };
+
+  document.addEventListener("keydown", e => {
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (e.key === "Escape") { if (typing) document.activeElement.blur(); $("problems-list").style.display = "none"; return; }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey || !DATA) return;
+    const k = e.key;
+    if (k === "ArrowLeft" || k === "[") { setPage(state.page - 1); e.preventDefault(); }
+    else if (k === "ArrowRight" || k === "]") { setPage(state.page + 1); e.preventDefault(); }
+    else if (k === "j") step(1);
+    else if (k === "k") step(-1);
+    else if (k === "/") { $(state.pane === "pipeline" ? "element-search" : "search").focus(); e.preventDefault(); }
+    else if (k === "r") rotatePdf(90);
+    else if (k === "0") rotatePdf(0);
+  });
+
+  // resizable split
+  const divider = $("divider"), left = $("left"), main = $("main");
+  if (prefs.split) left.style.width = prefs.split + "%";
+  divider.addEventListener("pointerdown", e => {
+    divider.setPointerCapture(e.pointerId); divider.classList.add("dragging");
+    const move = ev => { const r = main.getBoundingClientRect(); const pct = Math.min(80, Math.max(20, 100 * (ev.clientX - r.left) / r.width)); left.style.width = pct + "%"; prefs.split = +pct.toFixed(1); };
+    const up = () => { divider.classList.remove("dragging"); divider.removeEventListener("pointermove", move); divider.removeEventListener("pointerup", up); savePrefs(); };
+    divider.addEventListener("pointermove", move); divider.addEventListener("pointerup", up);
+  });
+  divider.ondblclick = () => { left.style.width = "50%"; prefs.split = 50; savePrefs(); };
+}
+
+wire();
+applyZoom();
+const EMBEDDED = JSON.parse(document.getElementById("viewer-data").textContent);
+if (INTERACTIVE) initInteractive();
+else if (EMBEDDED) setData(EMBEDDED, +(location.hash.match(/page=(\d+)/) || [])[1] || 1);
+else showEmpty("No data embedded — run verify_viewer.py or verify_server.py.");
+</script>
+</body>
+</html>
