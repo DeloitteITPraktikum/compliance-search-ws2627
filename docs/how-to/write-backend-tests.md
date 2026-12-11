@@ -96,14 +96,24 @@ Replace the function that makes the call with a fake.
    ```
 
 2. Keep small input files that the test needs in `backend/tests/fixtures/`.
-3. If a test needs a PDF or Docling output that is not in Git, skip it with a reason:
+3. If a test needs a PDF or Docling output that is not in Git, skip it with a reason.
+   If the file is known before the test runs, use `skipif` above the test:
 
    ```python
    @pytest.mark.skipif(not INPUT.exists(), reason="Docling output of 32024R2956_EN not in out/")
    def test_german_sections(): ...
    ```
 
-   Do not return early with `if not path.exists(): return`. The test then passes without checking anything.
+   If the file is only known inside the test, for example in a parametrized test, call `pytest.skip`:
+
+   ```python
+   path = real(doc_type, document_id)
+   if not path.exists():
+       pytest.skip(f"Docling output of {document_id} not in out/")
+   ```
+
+   Never just `return` when a file is missing. The test then passes without checking anything.
+   See why tests were skipped with `uv run pytest -rs`.
 
 ## Manual checks with real calls
 
@@ -139,5 +149,5 @@ The summary at the end shows `passed`, `failed` and `skipped`. A skipped test pr
 - [ ] Every test name says the behaviour it checks.
 - [ ] Each new function with logic has a test for the normal case and at least one edge or error case.
 - [ ] No test calls the LLM, the embedding model, Supabase or the Document API.
-- [ ] Tests that need local files use `tmp_path` or `skipif` with a reason.
+- [ ] Tests that need local files use `tmp_path`, or skip with a reason (`skipif` or `pytest.skip`).
 - [ ] `uv run pytest` passes on your machine.
