@@ -2,7 +2,7 @@
 
 The one interface the grader, the frontend and the hidden test runs call. Its format is fixed by [`handbook/01-task.md`](../../handbook/01-task.md#the-interface-we-test).
 
-The answer is a placeholder for now: every question gets the same fixed example answer from `compliance_search/answer/placeholder.py`.
+The answer is a placeholder for now: every question gets the same fixed example answer from `compliance_search/query/answer/placeholder.py`.
 
 ## Start the app
 

@@ -340,9 +340,26 @@ def updateTableField(
         requests.RequestException: If the request fails or Supabase returns an
             unsuccessful HTTP status.
     """
+    return updateTableFields(session, supabaseUrl, table, rowColumn, rowValue, {column: value}, timeout=timeout)
+
+
+def updateTableFields(
+    session: requests.Session,
+    supabaseUrl: str,
+    table: str,
+    rowColumn: str,
+    rowValue: str,
+    fields: Mapping[str, Any],
+    *,
+    columns: str = "*",
+    timeout: int = 30,
+) -> list[dict[str, Any]]:
+    """Patch several fields together, returning the selected columns of the affected rows."""
     if not table or any(character in table for character in "/?#"):
         raise ValueError("table is invalid.")
-    for columnName in (rowColumn, column):
+    if not fields or not columns.strip():
+        raise ValueError("fields and columns must not be empty.")
+    for columnName in (rowColumn, *fields):
         if not columnName or any(character in columnName for character in "/?#"):
             raise ValueError("column is invalid.")
 
@@ -350,8 +367,8 @@ def updateTableField(
         session,
         "PATCH",
         f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
-        params={rowColumn: f"eq.{rowValue}"},
-        jsonData={column: value},
+        params={rowColumn: f"eq.{rowValue}", "select": columns},
+        jsonData=dict(fields),
         headers={"Prefer": "return=representation"},
         timeout=timeout,
     )
