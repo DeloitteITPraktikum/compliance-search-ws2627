@@ -5,9 +5,8 @@ pypdf finds those pages and writes a copy with /Rotate set on them.
 """
 
 from collections import Counter
-from pathlib import Path
 
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfReader
 
 MIN_CHARS_FOR_ROTATION = 50  # ignore nearly empty pages in the rotation check
 
@@ -38,17 +37,6 @@ def find_sideways_pages(reader: PdfReader) -> dict[int, int]:
         if count / total > 0.5 and direction in ("up", "down"):
             sideways[page_number] = 90 if direction == "up" else 270
     return sideways
-
-
-def derotated_copy(pdf_path: Path, rotations: dict[int, int], tmp_dir: Path) -> Path:
-    """Write a copy of the PDF with /Rotate set on the given pages."""
-    writer = PdfWriter(clone_from=pdf_path)
-    for page_number, angle in rotations.items():
-        writer.pages[page_number - 1].rotate(angle)
-    out_path = tmp_dir / pdf_path.name  # same name, so the Docling document keeps it
-    with out_path.open("wb") as f:
-        writer.write(f)
-    return out_path
 
 
 def text_direction(cm: list[float], tm: list[float]) -> str:

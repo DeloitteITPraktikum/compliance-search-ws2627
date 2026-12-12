@@ -14,4 +14,5 @@ LOCAL_OUTPUT = REPOSITORY_ROOT / "out"
 PDF_FOLDER = LOCAL_OUTPUT / "pdfs"  # <doc_type>/<id>.pdf, written by ingestion/downloading/download.py
 METADATA_FOLDER = LOCAL_OUTPUT / "metadata"  # <id>.json, written by ingestion/downloading/download.py
 PARSED_FOLDER = LOCAL_OUTPUT / "parsed"  # docling/<doc_type>/<id>/elements.jsonl, written by parsing/parse_documents.py
+SOURCE_HASH_FILE = "source.sha256"  # beside elements.jsonl, identifies the PDF used for parsing
 CHUNKS_FOLDER = LOCAL_OUTPUT / "chunks"  # <id>Chunks.jsonl, written by chunking/chunk_documents.py

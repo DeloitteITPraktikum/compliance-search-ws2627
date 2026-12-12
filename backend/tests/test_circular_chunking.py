@@ -10,7 +10,8 @@ from compliance_search.ingestion.chunking.text.cleaning import clean
 from compliance_search.ingestion.chunking.units.circulars import layout_row
 from compliance_search.ingestion.grader_keys import normalize_article
 from compliance_search.ingestion.local_output import PARSED_FOLDER, REPOSITORY_ROOT
-from compliance_search.ingestion.parsing.watermarks import find_watermarked_pages, watermark_free_copy
+from compliance_search.ingestion.parsing.parser import prepare_pdf
+from compliance_search.ingestion.parsing.watermarks import find_watermarked_pages
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.verification.verify_viewer import category
 
@@ -70,7 +71,8 @@ def units(chunks):
 # --- parsing: watermarks ------------------------------------------------------------------
 
 # Is an Acrobat watermark form removed from the page and its content stream, and the rest kept?
-def test_watermark_removed(tmp_path):
+@pytest.mark.parametrize("derotate", [True, False])
+def test_watermark_removed(tmp_path, derotate):
     writer = PdfWriter()
     page = writer.add_blank_page(200, 200)
     form = DecodedStreamObject()
@@ -82,17 +84,25 @@ def test_watermark_removed(tmp_path):
                          NameObject("/LastModified"): TextStringObject("D:20250417")})})})
     page[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): DictionaryObject(
         {NameObject("/Fm0"): writer._add_object(form)})})
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+                             NameObject("/BaseFont"): NameObject("/Helvetica")})
+    page["/Resources"][NameObject("/Font")] = DictionaryObject({NameObject("/F1"): font})
     content = DecodedStreamObject()
-    content.set_data(b"q 1 0 0 1 0 0 cm /Fm0 Do Q BT /F1 12 Tf (Text) Tj ET")
+    content.set_data(b"q 1 0 0 1 0 0 cm /Fm0 Do Q BT /F1 12 Tf 0 1 -1 0 10 10 Tm (Text) Tj "
+                     b"(This sideways text exceeds the rotation detection threshold.) Tj ET")
     page[NameObject("/Contents")] = writer._add_object(content)
     source = tmp_path / "circular.pdf"
     with source.open("wb") as file:
         writer.write(file)
 
-    found = find_watermarked_pages(PdfReader(source))
-    copy = PdfReader(watermark_free_copy(source, found, tmp_path))
+    original = source.read_bytes()
+    prepared = prepare_pdf(source, tmp_path, derotate=derotate)
+    copy = PdfReader(prepared)
 
-    assert found == {1: ["/Fm0"]}
+    assert source.read_bytes() == original
+    assert prepared.name == source.name
+    assert copy.pages[0].rotation == (90 if derotate else 0)
+    assert find_watermarked_pages(PdfReader(source)) == {1: ["/Fm0"]}
     assert find_watermarked_pages(copy) == {}
     assert b"Do" not in copy.pages[0].get_contents().get_data()
     assert b"(Text) Tj" in copy.pages[0].get_contents().get_data()

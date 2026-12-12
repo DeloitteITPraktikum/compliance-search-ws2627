@@ -1,7 +1,12 @@
 """The nightly ingestion pipeline, using a small document and no external services."""
+import hashlib
+from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
+from docling.datamodel.base_models import ConversionStatus
+from docling_core.types.doc import DoclingDocument, TableCell, TableData
+from pypdf import PdfWriter
 
 from compliance_search.ingestion.chunking import chunk_documents as chunking
 from compliance_search.ingestion.downloading import download
@@ -63,12 +68,42 @@ def test_parse_documents_skips_failures(monkeypatch, capsys):
     assert "could not parse BAD: broken PDF" in capsys.readouterr().out
 
 
-# Does parse_document fail when Docling finds no text?
-def test_parse_document_without_elements_fails(monkeypatch):
-    monkeypatch.setattr(parsing, "parse_pdf_bytes", lambda pdf_bytes: [])
+def blank_pdf():
+    pdf = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(200, 200)
+    writer.write(pdf)
+    return pdf.getvalue()
+
+
+def test_prepare_pdf_reuses_an_unchanged_source(tmp_path):
+    source = tmp_path / "source.pdf"
+    source.write_bytes(blank_pdf())
+
+    assert parser.prepare_pdf(source, tmp_path) == source
+    assert list(tmp_path.iterdir()) == [source]
+
+
+def test_no_elements_fails_in_the_shared_parser(monkeypatch):
+    result = Mock(status=ConversionStatus.SUCCESS, document=DoclingDocument(name="empty"))
+    monkeypatch.setattr(parser.DocumentConverter, "convert", Mock(return_value=result))
 
     with pytest.raises(ValueError, match="no text"):
-        parsing.parse_document(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
+        parsing.parse_document(DownloadedDocument(metadata=METADATA, pdf_bytes=blank_pdf()))
+
+
+def test_parser_keeps_table_rows_without_exporting_markdown(monkeypatch):
+    doc = DoclingDocument(name="table")
+    cell = TableCell(text="Scope", start_row_offset_idx=0, end_row_offset_idx=1,
+                     start_col_offset_idx=0, end_col_offset_idx=1)
+    doc.add_table(data=TableData(num_rows=1, num_cols=1, table_cells=[cell]))
+    result = Mock(status=ConversionStatus.SUCCESS, document=doc)
+    monkeypatch.setattr(parser.DocumentConverter, "convert", Mock(return_value=result))
+
+    [table] = parser.parse_pdf_bytes(blank_pdf())
+
+    assert table["rows"] == [["Scope"]]
+    assert "markdown" not in table
 
 
 # Does chunk_document cut the recital and the article, with the metadata of the document API?
@@ -101,17 +136,57 @@ def test_chunk_documents():
 
 
 def test_viewer_reuses_elements_from_the_parse_command(monkeypatch, tmp_path):
-    monkeypatch.setattr(verify_server, "DOCLING_ROOT", tmp_path)
+    pdf = tmp_path / "pdfs" / METADATA["doc_type"] / f"{METADATA['id']}.pdf"
+    pdf.parent.mkdir(parents=True)
+    pdf.write_bytes(b"%PDF")
+    pdf_hash = hashlib.sha256(pdf.read_bytes()).hexdigest()
+    monkeypatch.setattr(parsing, "REPOSITORY_ROOT", tmp_path)
+    monkeypatch.setattr(parsing, "SOURCE_ROOT", tmp_path / "pdfs")
+    monkeypatch.setattr(parsing, "OUTPUT_FOLDER", tmp_path / "parsed")
+    monkeypatch.setattr(verify_server, "DOCLING_ROOT", parsing.OUTPUT_FOLDER)
+    monkeypatch.setattr(parsing, "parse_pdf", Mock(return_value=ELEMENTS))
     parse = Mock(return_value=ELEMENTS)
     monkeypatch.setattr(parser, "parse_pdf", parse)
-    pdf = tmp_path / "example.pdf"
 
-    fresh = verify_server.run_docling(METADATA, pdf, force=True)
-    cached = verify_server.run_docling(METADATA, pdf, force=False)
+    parsing.main()
+    cached = verify_server.run_docling(METADATA, pdf, pdf_hash, force=False)
+    parse.assert_not_called()
 
+    # Output from an older parser has no source hash and needs one fresh parse.
+    verify_server.docling_elements_path(METADATA).with_name("source.sha256").unlink()
+    verify_server.run_docling(METADATA, pdf, pdf_hash, force=False)
     parse.assert_called_once_with(pdf)
+
+    fresh = verify_server.run_docling(METADATA, pdf, pdf_hash, force=True)
+    assert parse.call_count == 2
     assert cached.chunks == fresh.chunks
     assert [chunk.label for chunk in cached.chunks] == ["Recital 1", "Article 1"]
+
+
+@pytest.mark.parametrize("with_hash", [True, False])
+def test_changed_pdf_is_reparsed_even_after_a_failed_refresh(monkeypatch, tmp_path, with_hash):
+    monkeypatch.setattr(verify_server, "DOCLING_ROOT", tmp_path / "parsed")
+    render = Mock(return_value={"page_count": 2, "sizes": [[595, 842]] * 2})
+    monkeypatch.setattr(verify_server, "render_pages_info", render)
+    changed = [{**el, "text": el["text"].replace("lays down rules", "sets new rules")} for el in ELEMENTS]
+    parse = Mock(side_effect=[ELEMENTS, ValueError("partial conversion"), changed])
+    monkeypatch.setattr(parser, "parse_pdf", parse)
+    download = Mock(side_effect=[b"%PDF-old", b"%PDF-new", b"%PDF-new", b"%PDF-new"])
+    source = verify_server.DocumentSource("test", lambda: [], download)
+
+    def process(pdf):
+        doc = {**METADATA, "sha256": hashlib.sha256(pdf).hexdigest() if with_hash else None}
+        return verify_server.process_document(source, doc, tmp_path)
+
+    process(b"%PDF-old")
+    with pytest.raises(ValueError, match="partial conversion"):
+        process(b"%PDF-new")
+    refreshed = process(b"%PDF-new")
+    assert render.call_args.args[2] is True
+    assert "sets new rules" in refreshed["chunks"][-1]["text"]
+    assert process(b"%PDF-new")["chunks"] == refreshed["chunks"]
+    assert download.call_count == (2 if with_hash else 4)
+    assert parse.call_count == 3
 
 
 @pytest.fixture
@@ -165,11 +240,29 @@ def test_failed_document_is_reported_after_indexing_the_next_one(stage, pipeline
     delete.assert_not_called()
 
 
+def test_partial_conversion_preserves_indexed_chunks_and_reports_parse_failure(pipeline, monkeypatch, capsys):
+    _, insert, delete = pipeline
+    stored = {"previous": {"document_id": METADATA["id"], "text_hash": "old"}}
+    monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: stored)
+    monkeypatch.setattr(download, "download_pdf", lambda *_: blank_pdf())
+    monkeypatch.setattr(parsing, "parse_pdf_bytes", parser.parse_pdf_bytes)
+    result = Mock(status=ConversionStatus.PARTIAL_SUCCESS, errors=[Mock(error_message="page 2 failed")])
+    monkeypatch.setattr(parser.DocumentConverter, "convert", Mock(return_value=result))
+
+    with pytest.raises(RuntimeError, match="parse=1"):
+        update.update_chunks("https://example.test", "database-key")
+
+    assert "partial_success" in capsys.readouterr().out
+    insert.assert_not_called()
+    delete.assert_not_called()
+
+
 def test_chunk_command_counts_failures_from_all_stages(pipeline, monkeypatch, capsys):
     rows, insert, _ = pipeline
     rows.extend({**METADATA, "id": doc_id} for doc_id in ["BAD_PDF", "NO_UNITS", "DB_ERROR"])
     monkeypatch.setattr(download, "download_pdf", Mock(side_effect=[OSError("offline"), b"a", b"b", b"c"]))
-    monkeypatch.setattr(parsing, "parse_pdf_bytes", Mock(side_effect=[[], ELEMENTS[:2], ELEMENTS]))
+    parse = Mock(side_effect=[ValueError("Docling found no text"), ELEMENTS[:2], ELEMENTS])
+    monkeypatch.setattr(parsing, "parse_pdf_bytes", parse)
     insert.side_effect = RuntimeError("write failed")
     monkeypatch.setenv("SUPABASE_URL", "https://example.test")
     monkeypatch.setenv("SUPABASE_API_KEY", "database-key")

@@ -6,8 +6,7 @@ circular): nothing here depends on the doc type.
 
 parse_pdf runs four steps:
 
-    1. turn sideways pages upright       derotate.py
-    1b. remove Acrobat watermarks        watermarks.py
+    1. prepare one corrected PDF         derotate.py and watermarks.py
     2. let Docling read the layout       docling_settings.py
     3. turn Docling items into elements  elements.py
        + rescue headings that Docling    headings.py (repair 1)
@@ -16,16 +15,16 @@ parse_pdf runs four steps:
        their word gaps back
 
 What an element looks like is described in elements.py. Docling (MIT) reads
-the layout, pypdf (BSD) is used for steps 1, 1b and 4.
+the layout, pypdf (BSD) is used for steps 1 and 4.
 """
 import tempfile
 from pathlib import Path
 
-from docling.datamodel.base_models import InputFormat
+from docling.datamodel.base_models import ConversionStatus, InputFormat
 from docling.document_converter import DocumentConverter, PdfFormatOption
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 
-from compliance_search.ingestion.parsing.derotate import derotated_copy, find_sideways_pages
+from compliance_search.ingestion.parsing.derotate import find_sideways_pages
 from compliance_search.ingestion.parsing.docling_settings import DoclingSettings
 from compliance_search.ingestion.parsing.elements import body_elements
 from compliance_search.ingestion.parsing.headings import (
@@ -33,7 +32,28 @@ from compliance_search.ingestion.parsing.headings import (
     rescued_headings,
     respace_letter_spaced,
 )
-from compliance_search.ingestion.parsing.watermarks import find_watermarked_pages, watermark_free_copy
+from compliance_search.ingestion.parsing.watermarks import find_watermarked_pages, strip_watermarks
+
+
+def prepare_pdf(pdf_path: Path, tmp_dir: Path, *, derotate: bool = True) -> Path:
+    """Check the original once and write a single corrected copy only when needed."""
+    reader = PdfReader(pdf_path)
+    rotations = find_sideways_pages(reader) if derotate else {}
+    watermarks = find_watermarked_pages(reader)
+    if not rotations and not watermarks:
+        return pdf_path
+
+    writer = PdfWriter(clone_from=reader)
+    for page_number, angle in rotations.items():
+        writer.pages[page_number - 1].rotate(angle)
+    for page_number, names in watermarks.items():
+        strip_watermarks(writer.pages[page_number - 1], names, writer)
+
+    # Keep the original file name for Docling, separate from the input PDF.
+    prepared = tmp_dir / "prepared" / pdf_path.name
+    prepared.parent.mkdir(parents=True, exist_ok=True)
+    writer.write(prepared)
+    return prepared
 
 
 def parse_pdf(
@@ -47,22 +67,19 @@ def parse_pdf(
         }
     )
     with tempfile.TemporaryDirectory() as tmp:
-        # 1. Turn sideways pages upright
-        rotations = find_sideways_pages(PdfReader(pdf_path)) if derotate else {}
-        source = derotated_copy(pdf_path, rotations, Path(tmp)) if rotations else pdf_path
+        source = prepare_pdf(pdf_path, Path(tmp), derotate=derotate)
+        result = converter.convert(source)
+        # Docling can return partial results without raising. Missing pages must never replace indexed text.
+        if result.status != ConversionStatus.SUCCESS:
+            detail = f": {result.errors[0].error_message}" if result.errors else ""
+            raise ValueError(f"Docling conversion incomplete ({result.status.value}){detail}")
 
-        # 1b. Remove watermarks that Docling would read as text
-        watermarks = find_watermarked_pages(PdfReader(source))
-        source = watermark_free_copy(source, watermarks, Path(tmp)) if watermarks else source
-
-        # 2. Let Docling read the layout
-        doc = converter.convert(source).document
-
-        # 3. Every body item in reading order, plus the rescued headings, numbered
+        doc = result.document
         elements = insert_rescued(body_elements(doc), rescued_headings(doc))
+        if not elements:
+            raise ValueError("Docling found no text")
         elements = [{"index": index, **element} for index, element in enumerate(elements)]
 
-        # 4. Letter-spaced headings get their word gaps back
         return respace_letter_spaced(elements, source)
 
 

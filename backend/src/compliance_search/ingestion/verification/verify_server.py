@@ -26,7 +26,7 @@ Each document gets a cache folder out/verify/<id>/:
 
 The Docling parser (parsing/parser.py) is slow, so its elements are kept
 in out/parsed/docling/<doc_type>/<id>/elements.jsonl. Chunking (chunking/chunker.py)
-runs again on every load, so chunker changes show up without Re-run. Re-run
+runs again on every load. Only elements with a matching source.sha256 are reused. Re-run
 (force=true) also downloads, parses with Docling and renders again.
 """
 from __future__ import annotations
@@ -49,7 +49,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
 from compliance_search.ingestion.chunking.chunker import PipelineTrace, trace_elements
-from compliance_search.ingestion.local_output import LOCAL_OUTPUT, PARSED_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.downloading.download import is_up_to_date, load_active_documents
+from compliance_search.ingestion.local_output import LOCAL_OUTPUT, PARSED_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.verification.verify_viewer import (
     build_viewer_payload,
@@ -108,7 +109,6 @@ class DocumentSource:
 
 def supabase_source(url: str, key: str) -> DocumentSource:
     from compliance_search.clients.rest.database_api import create_database_session, download_pdf
-    from compliance_search.ingestion.downloading.download import load_active_documents
 
     session = create_database_session(key)
     return DocumentSource("supabase", lambda: load_active_documents(session, url),
@@ -157,9 +157,12 @@ def cache_dir(cache_root: Path, document_id: str) -> Path:
     return cache_root / document_id
 
 
-def is_cached(cache_root: Path, document_id: str) -> bool:
+def is_cached(cache_root: Path, document_id: str, expected_hash: str | None) -> bool:
     folder = cache_dir(cache_root, document_id)
-    return (folder / "chunks.jsonl").is_file() and (folder / "meta.json").is_file()
+    meta = read_json(folder / "meta.json")
+    if not meta or (expected_hash and meta.get("sha256") != expected_hash):
+        return False
+    return (folder / "chunks.jsonl").is_file()
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -174,17 +177,21 @@ def docling_elements_path(document: dict[str, Any], docling_root: Path | None = 
     return (docling_root or DOCLING_ROOT) / document["doc_type"] / document["id"] / "elements.jsonl"
 
 
-def run_docling(document: dict[str, Any], pdf_path: Path, force: bool) -> PipelineTrace:
+def run_docling(document: dict[str, Any], pdf_path: Path, pdf_hash: str, force: bool) -> PipelineTrace:
     """Docling elements (parsed once, then kept) + the chunker, traced: the chunks and what each step did."""
     from compliance_search.ingestion.chunking.chunk_documents import document_metadata, read_elements
 
     elements_path = docling_elements_path(document)
-    if force or not elements_path.is_file():
+    source_hash = elements_path.with_name(SOURCE_HASH_FILE)
+    if (not force and elements_path.is_file() and source_hash.is_file()
+            and source_hash.read_text(encoding="ascii") == pdf_hash):
+        elements = read_elements(elements_path)
+    else:
         from compliance_search.ingestion.parsing.parse_documents import write_elements
         from compliance_search.ingestion.parsing.parser import parse_pdf
 
-        write_elements(parse_pdf(pdf_path), elements_path)
-    elements = read_elements(elements_path)
+        elements = parse_pdf(pdf_path)
+        write_elements(elements, elements_path, pdf_hash)
     return trace_elements(elements, document_metadata(document["id"], elements, document))
 
 
@@ -204,21 +211,19 @@ def process_document(source: DocumentSource, document: dict[str, Any], cache_roo
 
     # 1. download, unless the cached PDF still has the expected hash
     step = time.perf_counter()
-    expected = document.get("sha256")
-    pdf_bytes = pdf_path.read_bytes() if pdf_path.is_file() and not force else b""
-    if pdf_bytes and expected and hashlib.sha256(pdf_bytes).hexdigest() != expected:
-        pdf_bytes = b""
-    fresh_pdf = not pdf_bytes
+    pdf_hash = document.get("sha256")
+    fresh_pdf = force or not is_up_to_date(pdf_path, pdf_hash)
     if fresh_pdf:
         pdf_bytes = source.download(document_id)
         if not pdf_bytes.startswith(b"%PDF"):
             raise DownloadError(f"{document_id}: the download is not a PDF")
+        pdf_hash = hashlib.sha256(pdf_bytes).hexdigest()
         pdf_path.write_bytes(pdf_bytes)
     download_s = time.perf_counter() - step
 
     # 2. parse (once, kept) and chunk (always: fast, and code changes show up at once)
     step = time.perf_counter()
-    trace = run_docling(document, pdf_path, force)
+    trace = run_docling(document, pdf_path, pdf_hash, force)
     chunks = trace.chunks
     if not chunks:
         raise ValueError("no chunks")
@@ -229,7 +234,7 @@ def process_document(source: DocumentSource, document: dict[str, Any], cache_roo
 
     # 3. render the pages (kept unless the PDF is new or force)
     step = time.perf_counter()
-    pages = render_pages_info(pdf_path, folder / "pages", force or fresh_pdf)
+    pages = render_pages_info(pdf_path, folder / "pages", force or meta.get("sha256") != pdf_hash)
     render_s = time.perf_counter() - step
 
     page_count = pages["page_count"]
@@ -240,7 +245,7 @@ def process_document(source: DocumentSource, document: dict[str, Any], cache_roo
     timing = {key: round(value, 2) for key, value in
               {"download_s": download_s, "parse_chunk_s": parse_chunk_s, "render_s": render_s,
                "total_s": time.perf_counter() - started}.items()}
-    meta.update({"document_id": document_id, "sha256": hashlib.sha256(pdf_bytes).hexdigest(),
+    meta.update({"document_id": document_id, "sha256": pdf_hash,
                  "page_count": page_count, "page_sizes": pages["sizes"], "chunk_count": len(chunks),
                  "problem_count": len(data["problems"]), "timing": timing, "source": source.kind,
                  "processed_at": time.strftime("%Y-%m-%dT%H:%M:%S")})
@@ -309,7 +314,7 @@ def create_app(source_factory: Callable[[], DocumentSource | None] = source_from
             documents.append({
                 "id": row["id"], "title": row.get("title"), "doc_type": row["doc_type"],
                 "language": row.get("language"), "pages": row.get("pages"), "version_date": row.get("version_date"),
-                "sha256": row.get("sha256"), "cached": is_cached(server.cache_root, row["id"]),
+                "sha256": row.get("sha256"), "cached": is_cached(server.cache_root, row["id"], row.get("sha256")),
             })
         return {"source": server.get_source().kind, "count": len(documents), "documents": documents}
 

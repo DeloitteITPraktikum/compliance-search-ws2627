@@ -68,6 +68,8 @@ A document that fails a step is reported and skipped, and its output from an ear
 
 Parsing with Docling is slow. After a chunker change, rerun only step 3.
 
+The parser rejects incomplete Docling conversions and empty results. The nightly refresh counts these as parse failures, skips the affected documents and preserves their previously indexed chunks. The local parse command removes stale output for failed documents.
+
 ## View and verify the output
 
 Run these after step 3, before you store anything.
@@ -90,9 +92,11 @@ uv run --project backend python -m compliance_search.ingestion.verification.veri
 uv run --project backend python -m compliance_search.ingestion.verification.verify_server
 ```
 
+The viewer checks the PDF's SHA-256 hash against the one saved with the parsed elements. A changed PDF or a missing hash triggers a fresh parse. This includes the first load of older output. If the document service supplies no hash, the viewer downloads the PDF again to check its content. **Re-run** always repeats parsing.
+
 ## How parsing and chunking work
 
-**Parsing** (`parsing/parser.py` shows the steps in order). Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling, sideways pages are turned upright and Acrobat watermarks are removed (`parsing/watermarks.py`; Docling would read their letters as text); afterwards, headings that Docling took for a page header and letter-spaced headings are repaired. The settings are in `parsing/docling_settings.py`. Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables also have their rows and columns), described in `parsing/elements.py`. On its first run Docling downloads its layout and table models.
+**Parsing** (`parsing/parser.py` shows the steps in order). Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling runs, `prepare_pdf` checks for sideways pages and Acrobat watermarks. It makes one corrected copy only when needed. After conversion, the parser repairs headings that Docling took for page headers and restores word spacing in letter-spaced headings. The settings are in `parsing/docling_settings.py`. Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables include rows and column counts, with Markdown generated during chunking), described in `parsing/elements.py`. On its first run Docling downloads its layout and table models.
 
 **Chunking**. In `chunking/chunker.py`, ingestion calls `chunk_elements` and the verification viewer calls `trace_elements`. Only the viewer collects a trace. Both use the same three steps in `run_chunking`.
 
@@ -108,7 +112,9 @@ Every chunk carries a label the grader can read (`Article 5`, `Recital 12`, `Ann
 out/
 ├── pdfs/<doc_type>/<id>.pdf                       step 1
 ├── metadata/<id>.json                             step 1
-├── parsed/docling/<doc_type>/<id>/elements.jsonl  step 2
+├── parsed/docling/<doc_type>/<id>/                step 2
+│   ├── elements.jsonl                             parsed elements
+│   └── source.sha256                              PDF hash for the viewer
 ├── chunks/<id>Chunks.jsonl                        step 3
 └── verify/<id>/                                   viewer and server
 ```

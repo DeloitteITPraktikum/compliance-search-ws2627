@@ -2,13 +2,14 @@
 
 The nightly pipeline reads PDF bytes. The local command reads files from out/pdfs/.
 """
+import hashlib
 import json
 import time
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
-from compliance_search.ingestion.local_output import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.local_output import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.parsing.parser import parse_pdf, parse_pdf_bytes
@@ -34,10 +35,8 @@ def parse_documents(
 
 
 def parse_document(document: DownloadedDocument) -> ParsedDocument:
-    """Parse a downloaded document completely in memory."""
+    """Parse the downloaded bytes and keep the document metadata."""
     elements = parse_pdf_bytes(document.pdf_bytes)
-    if not elements:
-        raise ValueError("Docling found no text")
     return ParsedDocument(metadata=document.metadata, elements=elements)
 
 
@@ -52,12 +51,15 @@ def elements_path(doc_type: str, document_id: str) -> Path:
     return OUTPUT_FOLDER / doc_type / document_id / "elements.jsonl"
 
 
-def write_elements(elements: list[dict], out_path: Path) -> None:
-    """Write the elements to out_path, one JSON object per line."""
+def write_elements(elements: list[dict], out_path: Path, pdf_hash: str) -> None:
+    """Mark the cache reusable only after all elements have been written."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    source_hash = out_path.with_name(SOURCE_HASH_FILE)
+    source_hash.unlink(missing_ok=True)
     with out_path.open("w", encoding="utf-8") as f:
         for el in elements:
             f.write(json.dumps(el, ensure_ascii=False) + "\n")
+    source_hash.write_text(pdf_hash, encoding="ascii")
 
 
 def main() -> None:
@@ -75,15 +77,16 @@ def main() -> None:
         output = elements_path(doc_type, document_id)
         start = time.perf_counter()
         try:
+            with pdf_path.open("rb") as pdf:
+                pdf_hash = hashlib.file_digest(pdf, "sha256").hexdigest()
             elements = parse_pdf(pdf_path)
-            if not elements:
-                raise ValueError("Docling found no text")
-            write_elements(elements, output)
+            write_elements(elements, output, pdf_hash)
             print_document(run, number, document_id, elements, start)
         except Exception as exc:  # noqa: BLE001 - report the document and go on with the next one
             print_failure(run, number, document_id, exc)
             # Delete the output of an earlier run, so chunking does not use stale elements
             output.unlink(missing_ok=True)
+            output.with_name(SOURCE_HASH_FILE).unlink(missing_ok=True)
 
     print_summary(run)
 
