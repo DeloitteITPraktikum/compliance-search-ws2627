@@ -6,22 +6,22 @@ from typing import Any
 
 import requests
 
-from compliance_search.clients.rest.general_rest_api import sendApiRequest, startSession
+from compliance_search.clients.rest.general_rest_api import send_api_request, start_session
 
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
 
 
-def createDatabaseSession(apiKey: str) -> requests.Session:
+def create_database_session(apiKey: str) -> requests.Session:
     """Use the same Supabase key for the apikey header and bearer token."""
-    return startSession(apiKey, headers={"apikey": apiKey})
+    return start_session(apiKey, headers={"apikey": apiKey})
 
 
-def _validateTableName(table: str) -> None:
+def _validate_table_name(table: str) -> None:
     if not table or any(character in table for character in "/?#"):
         raise ValueError("table is invalid.")
 
 
-def insertTableRow(
+def insert_table_row(
     session: requests.Session,
     supabaseUrl: str,
     table: str,
@@ -35,7 +35,7 @@ def insertTableRow(
     With conflictColumn, merge on that unique column instead. The row must
     include the conflict column. An empty response yields an empty list.
     """
-    _validateTableName(table)
+    _validate_table_name(table)
     if not row:
         raise ValueError("row must not be empty.")
     if conflictColumn is not None and (
@@ -52,7 +52,7 @@ def insertTableRow(
     )
     params = {"on_conflict": conflictColumn} if conflictColumn is not None else None
 
-    response = sendApiRequest(
+    response = send_api_request(
         session,
         "POST",
         f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
@@ -64,7 +64,7 @@ def insertTableRow(
     return response.json() if response.content else []
 
 
-def searchTableRows(
+def search_table_rows(
     session: requests.Session,
     supabaseUrl: str,
     table: str,
@@ -78,9 +78,9 @@ def searchTableRows(
     """Read one page with PostgREST filters such as {"status": "eq.active"}.
 
     Columns use PostgREST select syntax. No ordering is requested.
-    Use loadAllRows for results that may span several pages.
+    Use load_all_rows for results that may span several pages.
     """
-    _validateTableName(table)
+    _validate_table_name(table)
     if not columns.strip():
         raise ValueError("columns must not be empty.")
     if limit is not None and limit < 1:
@@ -97,7 +97,7 @@ def searchTableRows(
     if offset is not None:
         params["offset"] = str(offset)
 
-    response = sendApiRequest(
+    response = send_api_request(
         session,
         "GET",
         f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
@@ -107,7 +107,7 @@ def searchTableRows(
     return response.json()
 
 
-def loadAllRows(
+def load_all_rows(
     session: requests.Session,
     supabaseUrl: str,
     table: str,
@@ -118,7 +118,7 @@ def loadAllRows(
     """Read all matching rows, requesting pages until Supabase returns a short page."""
     rows: list[dict[str, Any]] = []
     while True:
-        page = searchTableRows(
+        page = search_table_rows(
             session, supabaseUrl, table, filters or {},
             columns=columns, limit=PAGE_SIZE, offset=len(rows),
         )
@@ -127,7 +127,7 @@ def loadAllRows(
             return rows
 
 
-def deleteTableRow(
+def delete_table_row(
     session: requests.Session,
     supabaseUrl: str,
     table: str,
@@ -137,11 +137,11 @@ def deleteTableRow(
     timeout: int = 30,
 ) -> list[dict[str, Any]]:
     """Delete every row matching the equality filter and return the deleted rows."""
-    _validateTableName(table)
+    _validate_table_name(table)
     if not column or any(character in column for character in "/?#"):
         raise ValueError("column is invalid.")
 
-    response = sendApiRequest(
+    response = send_api_request(
         session,
         "DELETE",
         f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
@@ -152,7 +152,7 @@ def deleteTableRow(
     return response.json() if response.content else []
 
 
-def getTableField(
+def get_table_field(
     session: requests.Session,
     supabaseUrl: str,
     table: str,
@@ -171,7 +171,7 @@ def getTableField(
         if not columnName or any(character in columnName for character in "/?#,"):
             raise ValueError("column is invalid.")
 
-    rows = searchTableRows(
+    rows = search_table_rows(
         session,
         supabaseUrl,
         table,
@@ -187,7 +187,7 @@ def getTableField(
     return rows[0][column]
 
 
-def updateTableField(
+def update_table_field(
     session: requests.Session,
     supabaseUrl: str,
     table: str,
@@ -202,12 +202,12 @@ def updateTableField(
 
     The caller must choose a unique filter when only one row should change.
     """
-    _validateTableName(table)
+    _validate_table_name(table)
     for columnName in (rowColumn, column):
         if not columnName or any(character in columnName for character in "/?#"):
             raise ValueError("column is invalid.")
 
-    response = sendApiRequest(
+    response = send_api_request(
         session,
         "PATCH",
         f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
@@ -219,13 +219,13 @@ def updateTableField(
     return response.json() if response.content else []
 
 
-def _pdfStoragePath(documentId: str) -> str:
+def _pdf_storage_path(documentId: str) -> str:
     if not documentId or "/" in documentId or "\\" in documentId:
         raise ValueError("documentId is invalid.")
     return f"{documentId}.pdf"
 
 
-def uploadPdf(
+def upload_pdf(
     session: requests.Session,
     supabaseUrl: str,
     pdfBytes: bytes,
@@ -238,12 +238,12 @@ def uploadPdf(
 
     Add the bucket, path, SHA-256 digest and byte count to dictionary responses.
     """
-    storagePath = _pdfStoragePath(documentId)
+    storagePath = _pdf_storage_path(documentId)
     if not pdfBytes:
         raise ValueError("pdfBytes must not be empty.")
 
     sha256 = hashlib.sha256(pdfBytes).hexdigest()
-    response = sendApiRequest(
+    response = send_api_request(
         session,
         "PUT",
         f"{supabaseUrl.rstrip('/')}/storage/v1/object/{bucket}/{storagePath}",
@@ -266,7 +266,7 @@ def uploadPdf(
     return result
 
 
-def downloadPdf(
+def download_pdf(
     session: requests.Session,
     supabaseUrl: str,
     documentId: str,
@@ -275,9 +275,9 @@ def downloadPdf(
     timeout: int = 60,
 ) -> bytes:
     """Return the stored bytes without parsing or validating the PDF."""
-    storagePath = _pdfStoragePath(documentId)
+    storagePath = _pdf_storage_path(documentId)
 
-    response = sendApiRequest(
+    response = send_api_request(
         session,
         "GET",
         f"{supabaseUrl.rstrip('/')}/storage/v1/object/{bucket}/{storagePath}",
@@ -286,7 +286,7 @@ def downloadPdf(
     return response.content
 
 
-def pdfExists(
+def pdf_exists(
     session: requests.Session,
     supabaseUrl: str,
     documentId: str,
@@ -295,10 +295,10 @@ def pdfExists(
     timeout: int = 60,
 ) -> bool:
     """Check with HEAD. Treat HTTP 400 and 404 as missing and propagate other errors."""
-    storagePath = _pdfStoragePath(documentId)
+    storagePath = _pdf_storage_path(documentId)
 
     try:
-        sendApiRequest(
+        send_api_request(
             session,
             "HEAD",
             f"{supabaseUrl.rstrip('/')}/storage/v1/object/{bucket}/{storagePath}",
@@ -311,7 +311,7 @@ def pdfExists(
     return True
 
 
-def deletePdf(
+def delete_pdf(
     session: requests.Session,
     supabaseUrl: str,
     documentId: str,
@@ -320,9 +320,9 @@ def deletePdf(
     timeout: int = 60,
 ) -> list[dict[str, Any]]:
     """Delete one PDF using the Storage prefixes list. Return [] for a non-list response."""
-    storagePath = _pdfStoragePath(documentId)
+    storagePath = _pdf_storage_path(documentId)
 
-    response = sendApiRequest(
+    response = send_api_request(
         session,
         "DELETE",
         f"{supabaseUrl.rstrip('/')}/storage/v1/object/{bucket}",

@@ -1,6 +1,6 @@
 """Turn parsed elements into citable chunks using the rules in chunker.py.
 
-Both the nightly pipeline and the local command use chunkDocument. Metadata
+Both the nightly pipeline and the local command use chunk_document. Metadata
 from the document API takes precedence over values inferred from the header.
 """
 import json
@@ -27,13 +27,13 @@ from compliance_search.ingestion.run_report import (
 )
 
 
-def chunkDocuments(
+def chunk_documents(
     documents: Iterable[ParsedDocument], failures: Counter[str] | None = None,
 ) -> Iterable[Chunk]:
     """Skip a failed document during a refresh. Standalone callers still receive the error."""
     for document in documents:
         try:
-            chunks = chunkDocument(document)
+            chunks = chunk_document(document)
         except Exception as error:
             if failures is None:
                 raise
@@ -42,7 +42,7 @@ def chunkDocuments(
         yield from chunks
 
 
-def chunkDocument(document: ParsedDocument) -> list[Chunk]:
+def chunk_document(document: ParsedDocument) -> list[Chunk]:
     """Create chunks for a parsed document."""
     document_id = document.metadata.get("id", "")
     metadata = document_metadata(document_id, document.elements, document.metadata)
@@ -109,7 +109,7 @@ def main() -> None:
         try:
             elements = read_elements(parsed_file)
             parsed = ParsedDocument(metadata=read_metadata(document_id, doc_type), elements=elements)
-            chunks = chunkDocument(parsed)
+            chunks = chunk_document(parsed)
             save_chunks(chunks_path(document_id), chunks)
 
             type_counts = Counter(chunk.unit_type for chunk in chunks if chunk.chunk_part == 1)

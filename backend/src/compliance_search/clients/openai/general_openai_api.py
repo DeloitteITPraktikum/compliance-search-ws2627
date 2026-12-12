@@ -7,7 +7,7 @@ from typing import NoReturn, TypeVar
 import openai
 from openai import OpenAI
 
-from compliance_search.clients.clients_config import loadOpenAIClientSettings
+from compliance_search.clients.clients_config import load_openai_client_settings
 
 logger = logging.getLogger(__name__)
 ResponseT = TypeVar("ResponseT")
@@ -41,7 +41,7 @@ class OpenAIResponseError(OpenAIClientError):
     """The API returned a response that cannot be used."""
 
 
-def createOpenAIClient(
+def create_openai_client(
     apiKey: str | None = None,
     baseUrl: str | None = None,
     timeout: float | None = None,
@@ -49,10 +49,10 @@ def createOpenAIClient(
 ) -> OpenAI:
     """Create a gateway client without contacting the API.
 
-    loadOpenAIClientSettings applies overrides, requires a key and validates
+    load_openai_client_settings applies overrides, requires a key and validates
     the timeout and retry count.
     """
-    settings = loadOpenAIClientSettings(
+    settings = load_openai_client_settings(
         apiKey=apiKey,
         baseUrl=baseUrl,
         timeout=timeout,
@@ -66,7 +66,7 @@ def createOpenAIClient(
     )
 
 
-def handleOpenAIError(
+def handle_openai_error(
     exc: openai.APIError,
     *,
     model: str,
@@ -127,7 +127,7 @@ def handleOpenAIError(
     raise exc
 
 
-def runOpenAIRequest(
+def run_openai_request(
     client: OpenAI,
     model: str,
     request: Callable[[], ResponseT],
@@ -142,7 +142,7 @@ def runOpenAIRequest(
             if isinstance(timeout, (int, float))
             else timeout.read
         )
-        handleOpenAIError(
+        handle_openai_error(
             exc,
             model=model,
             baseUrl=str(client.base_url),

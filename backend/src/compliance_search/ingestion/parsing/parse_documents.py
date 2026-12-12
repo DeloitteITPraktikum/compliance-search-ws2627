@@ -22,18 +22,18 @@ from compliance_search.ingestion.run_report import (
 )
 
 
-def parseDocuments(
+def parse_documents(
     documents: Iterable[DownloadedDocument], failures: Counter[str] | None = None,
 ) -> Iterable[ParsedDocument]:
     """Yield parsed documents, logging and skipping failed PDFs."""
     for document in documents:
         try:
-            yield parseDocument(document)
+            yield parse_document(document)
         except Exception as error:  # noqa: BLE001 - report the document and go on with the next one
             record_failure(failures, "parse", document.metadata.get("id", "<unknown>"), error)
 
 
-def parseDocument(document: DownloadedDocument) -> ParsedDocument:
+def parse_document(document: DownloadedDocument) -> ParsedDocument:
     """Parse a downloaded document completely in memory."""
     elements = parse_pdf_bytes(document.pdf_bytes)
     if not elements:

@@ -1,6 +1,6 @@
 # Ingestion pipeline
 
-The nightly job starts in [refreshSearchData()](sync/refresh_search_data.py). It synchronizes document metadata and PDFs, then calls [updateChunks()](sync/update_chunks.py) to turn active PDFs into searchable passages in Supabase.
+The nightly job starts in [refresh_search_data()](sync/refresh_search_data.py). It synchronizes document metadata and PDFs, then calls [update_chunks()](sync/update_chunks.py) to turn active PDFs into searchable passages in Supabase.
 
 ```
 download ──► parse ──► chunk ──► index
@@ -8,10 +8,10 @@ download ──► parse ──► chunk ──► index
 
 | Entry point or folder | Step |
 |---|---|
-| [fetchActiveDocuments()](downloading/download.py) | Load active, supported documents and their PDFs from Supabase |
-| [parseDocuments()](parsing/parse_documents.py) | Parse each PDF with Docling into elements in reading order |
-| [chunkDocuments()](chunking/chunk_documents.py) | Split citable units such as articles and recitals into one or more chunks |
-| [updateAllChunks()](indexing/store_chunks.py) | Embed new or changed chunks and remove obsolete rows from Supabase |
+| [fetch_active_documents()](downloading/download.py) | Load active, supported documents and their PDFs from Supabase |
+| [parse_documents()](parsing/parse_documents.py) | Parse each PDF with Docling into elements in reading order |
+| [chunk_documents()](chunking/chunk_documents.py) | Split citable units such as articles and recitals into one or more chunks |
+| [update_all_chunks()](indexing/store_chunks.py) | Embed new or changed chunks and remove obsolete rows from Supabase |
 | `verification/` | Check the chunks and compare them with the PDF by eye. Not a pipeline step: nothing here changes the data |
 | `sync/` | The nightly job: sync the documents from the document API, then run the four steps in memory |
 | `models/` | Data models of the pipeline. `Chunk` is shared with the query side and lives in `compliance_search/models.py` |

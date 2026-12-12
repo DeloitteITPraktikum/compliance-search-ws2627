@@ -7,14 +7,14 @@ from openai import OpenAI
 
 from compliance_search.clients.openai.general_openai_api import (
     OpenAIResponseError,
-    runOpenAIRequest,
+    run_openai_request,
 )
 from compliance_search.clients.clients_config import LlmSettings
 
 logger = logging.getLogger(__name__)
 
 
-def sendPrompt(
+def send_prompt(
     client: OpenAI,
     settings: LlmSettings,
     prompt: str,
@@ -34,7 +34,7 @@ def sendPrompt(
     messages.append({"role": "user", "content": prompt})
 
     start = time.perf_counter()
-    response = runOpenAIRequest(
+    response = run_openai_request(
         client,
         settings.model,
         lambda: client.chat.completions.create(

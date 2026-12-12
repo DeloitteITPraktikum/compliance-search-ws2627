@@ -24,11 +24,11 @@ The [terminal demo](../../backend/src/compliance_search/query/answer/README.md) 
 uv run --env-file ../setup/.env python -m compliance_search.query.answer.embedding_demo
 ```
 
-Use the same module paths in Python imports. The public functions, nightly workflow entry point, file formats and output paths are unchanged.
+Use the same module paths in Python imports. Function names now use `snake_case`. Update Python imports and test mocks that reference the previous mixed-case names. The nightly workflow command, keyword arguments, file formats and output paths are unchanged.
 
 ### What stays together
 
-- **Function names.** Prefer `snake_case` for new Python functions. When renaming an existing function, update its callers, mocks and examples together.
+- **Function names.** Use `snake_case` for Python functions, including private helpers. When renaming an existing function, update its callers, mocks and examples together.
 - **Tools.** Keep verification beside ingestion. The viewer imports parsing and chunking helpers and loads its HTML template from the same directory. The prompt check belongs beside the prompt it exercises. A new tools directory would split those pairs.
 - **Shared clients.** Keep the two general client modules in their current service folders. Their names already identify the protocol and many modules import them. Keep the ingestion models separate from the shared request/response and chunk models because their consumers differ.
 
@@ -39,17 +39,17 @@ These integration notes cover the PR heads reviewed against cleanup commit `ad84
 | Pull request | Finding | Recommendation |
 |---|---|---|
 | [#68](https://github.com/DeloitteITPraktikum/compliance-search-ws2627/pull/68) · incremental synchronization | Git reports three conflicting files on the cleanup branch, [general_rest_api.py](../../backend/src/compliance_search/clients/rest/general_rest_api.py), [store_chunks.py](../../backend/src/compliance_search/ingestion/indexing/store_chunks.py) and [update_chunks.py](../../backend/src/compliance_search/ingestion/sync/update_chunks.py). The branch imports both current stage entry points and adds its own per-document loop. | Use the imports below when reconciling the two processing loops. Preserve skipping unchanged PDFs, the single embedding batch setting, stage-specific failure counts and recording a fingerprint only after successful storage. |
-| [#69](https://github.com/DeloitteITPraktikum/compliance-search-ws2627/pull/69) · schema and document lifecycle | Git finds no text conflict. The new lifecycle test patches `update.startSession`, `download.searchTableRows` and `store.searchTableRows`. Those names no longer exist there. It also imports the parsing entry point. | A temporary copy of the test passed with the updated imports and mocks below. Apply these adjustments when integrating the lifecycle test. |
+| [#69](https://github.com/DeloitteITPraktikum/compliance-search-ws2627/pull/69) · schema and document lifecycle | Git finds no text conflict. The lifecycle test uses the earlier parsing import and patches session and table helpers in their former modules. | A temporary copy of the test passed with the updated imports and mocks below. Apply these adjustments when integrating the lifecycle test. |
 | [#66](https://github.com/DeloitteITPraktikum/compliance-search-ws2627/pull/66) · prompt builder | The old and new prompt paths already conflict against main, including [prompt_check.py](../../backend/src/compliance_search/query/answer/prompt_check.py) and [prompts.py](../../backend/src/compliance_search/query/answer/prompts.py). The cleanup branch also conflicts in [llm_api.py](../../backend/src/compliance_search/clients/openai/llm_api.py). The PR uses an older package path for `Chunk`. | Reconcile the prompt builder with the current query packages and [shared models](../../backend/src/compliance_search/models.py). The terminal demo has no dependency on the prompt builder. |
 
 For the incremental refresh, import the single-document functions from the same modules as their multi-document counterparts.
 
 ```python
-from compliance_search.ingestion.parsing.parse_documents import parseDocument
-from compliance_search.ingestion.chunking.chunk_documents import chunkDocument
+from compliance_search.ingestion.parsing.parse_documents import parse_document
+from compliance_search.ingestion.chunking.chunk_documents import chunk_document
 ```
 
-For the lifecycle test, import `parse_documents` as `parsing` from `compliance_search.ingestion.parsing`. Patch `documents.startSession` for the document service, `createDatabaseSession` on both sync modules for Supabase, and `database_api.searchTableRows` once for both download and indexing.
+For the lifecycle test, update all function calls and mocks to `snake_case`. Import `parse_documents` as `parsing` from `compliance_search.ingestion.parsing`. Patch `documents.start_session` for the document service, `create_database_session` on both sync modules for Supabase, and `database_api.search_table_rows` once for both download and indexing.
 
 ## Package map
 

@@ -9,28 +9,28 @@ import os
 import sys
 from collections import Counter
 
-from compliance_search.clients.openai.general_openai_api import createOpenAIClient
-from compliance_search.clients.rest.database_api import createDatabaseSession
-from compliance_search.ingestion.chunking.chunk_documents import chunkDocuments
-from compliance_search.ingestion.downloading.download import fetchActiveDocuments
-from compliance_search.ingestion.indexing.store_chunks import updateAllChunks
-from compliance_search.ingestion.parsing.parse_documents import parseDocuments
+from compliance_search.clients.openai.general_openai_api import create_openai_client
+from compliance_search.clients.rest.database_api import create_database_session
+from compliance_search.ingestion.chunking.chunk_documents import chunk_documents
+from compliance_search.ingestion.downloading.download import fetch_active_documents
+from compliance_search.ingestion.indexing.store_chunks import update_all_chunks
+from compliance_search.ingestion.parsing.parse_documents import parse_documents
 
 
-def updateChunks(
+def update_chunks(
     supabaseUrl: str,
     supabaseApiKey: str,
     gatewayKey: str | None = None,
 ) -> dict[str, dict[str, int]]:
     """Index usable documents, then fail the refresh if any document failed."""
-    session = createDatabaseSession(supabaseApiKey)
-    embeddingClient = createOpenAIClient(apiKey=gatewayKey)
+    session = create_database_session(supabaseApiKey)
+    embeddingClient = create_openai_client(apiKey=gatewayKey)
 
     failures: Counter[str] = Counter()
-    documents = fetchActiveDocuments(session, supabaseUrl, failures)
-    parsed = parseDocuments(documents, failures)
-    chunks = chunkDocuments(parsed, failures)
-    report = updateAllChunks(session, supabaseUrl, embeddingClient, chunks)
+    documents = fetch_active_documents(session, supabaseUrl, failures)
+    parsed = parse_documents(documents, failures)
+    chunks = chunk_documents(parsed, failures)
+    report = update_all_chunks(session, supabaseUrl, embeddingClient, chunks)
 
     # Indexing consumes the upstream generators, so their counts are final only now.
     failures["index"] = report["documents_failed"]
@@ -58,7 +58,7 @@ def main() -> int:
         return 1
 
     try:
-        report = updateChunks(supabaseUrl, supabaseApiKey, gatewayKey)
+        report = update_chunks(supabaseUrl, supabaseApiKey, gatewayKey)
     except Exception as error:
         print(f"In-memory chunk update failed: {error}")
         return 1

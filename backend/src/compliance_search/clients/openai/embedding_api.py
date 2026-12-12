@@ -4,11 +4,11 @@ from collections.abc import Iterable
 from openai import OpenAI
 from openai.types import Embedding
 
-from compliance_search.clients.clients_config import EmbeddingSettings, loadEmbeddingSettings
-from compliance_search.clients.openai.general_openai_api import runOpenAIRequest
+from compliance_search.clients.clients_config import EmbeddingSettings, load_embedding_settings
+from compliance_search.clients.openai.general_openai_api import run_openai_request
 
 
-def _orderedEmbeddings(data: list[Embedding], expectedCount: int) -> list[list[float]]:
+def _ordered_embeddings(data: list[Embedding], expectedCount: int) -> list[list[float]]:
     """The gateway can reorder results. Require one index per input before sorting."""
     if len(data) != expectedCount:
         raise RuntimeError(
@@ -28,14 +28,14 @@ def _orderedEmbeddings(data: list[Embedding], expectedCount: int) -> list[list[f
     return [item.embedding for item in sorted(data, key=lambda item: item.index)]
 
 
-def _embedBatch(client: OpenAI, texts: list[str], settings: EmbeddingSettings) -> list[list[float]]:
+def _embed_batch(client: OpenAI, texts: list[str], settings: EmbeddingSettings) -> list[list[float]]:
     """Send one request and check that every vector fits the configured search index."""
-    result = runOpenAIRequest(
+    result = run_openai_request(
         client,
         settings.model,
         lambda: client.embeddings.create(model=settings.model, input=texts),
     )
-    vectors = _orderedEmbeddings(result.data, len(texts))
+    vectors = _ordered_embeddings(result.data, len(texts))
     for vector in vectors:
         if len(vector) != settings.dimensions:
             raise RuntimeError(
@@ -45,17 +45,17 @@ def _embedBatch(client: OpenAI, texts: list[str], settings: EmbeddingSettings) -
     return vectors
 
 
-def createEmbedding(client: OpenAI, text: str) -> list[float]:
+def create_embedding(client: OpenAI, text: str) -> list[float]:
     """Embed a single non-empty text in one request."""
     if not isinstance(text, str):
         raise TypeError("text must be a string.")
     if not text.strip():
         raise ValueError("text must not be empty.")
 
-    return _embedBatch(client, [text], loadEmbeddingSettings())[0]
+    return _embed_batch(client, [text], load_embedding_settings())[0]
 
 
-def createEmbeddings(client: OpenAI, texts: Iterable[str]) -> list[list[float]]:
+def create_embeddings(client: OpenAI, texts: Iterable[str]) -> list[list[float]]:
     """Validate all inputs before sending batches and return vectors in input order."""
     textList = list(texts)
     if not textList:
@@ -65,9 +65,9 @@ def createEmbeddings(client: OpenAI, texts: Iterable[str]) -> list[list[float]]:
     if any(not text.strip() for text in textList):
         raise ValueError("Input texts must not be empty.")
 
-    settings = loadEmbeddingSettings()
+    settings = load_embedding_settings()
     embeddingList: list[list[float]] = []
     for start in range(0, len(textList), settings.batchSize):
         batch = textList[start:start + settings.batchSize]
-        embeddingList.extend(_embedBatch(client, batch, settings))
+        embeddingList.extend(_embed_batch(client, batch, settings))
     return embeddingList

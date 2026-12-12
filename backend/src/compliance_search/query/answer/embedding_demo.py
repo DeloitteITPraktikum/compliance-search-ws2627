@@ -2,14 +2,14 @@
 
 from compliance_search.models import AskResponse, Citation, RetrievedPassage
 from compliance_search.query.question.question_retrieval import retrieve_question
-from compliance_search.clients.openai.embedding_api import createEmbedding
-from compliance_search.clients.openai.general_openai_api import createOpenAIClient
+from compliance_search.clients.openai.embedding_api import create_embedding
+from compliance_search.clients.openai.general_openai_api import create_openai_client
 
 
 def answer_question(question: str) -> AskResponse:
     """Show the question vector in the response format used by the API."""
-    client = createOpenAIClient()
-    vector = createEmbedding(client, question)
+    client = create_openai_client()
+    vector = create_embedding(client, question)
 
     return AskResponse(
         answer=f"Embedding für die Frage wurde erstellt und lautet {vector} ({len(vector)} Dimensionen).",

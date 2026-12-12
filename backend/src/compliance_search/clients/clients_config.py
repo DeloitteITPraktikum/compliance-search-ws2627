@@ -56,21 +56,21 @@ class DatabaseApiSettings:
     supabaseApiKey: str | None = field(repr=False)
 
 
-def loadDocumentApiSettings() -> DocumentApiSettings:
+def load_document_api_settings() -> DocumentApiSettings:
     return DocumentApiSettings(
         docsUrl=os.getenv("DOCS_URL", DEFAULT_DOCUMENT_API_URL),
         gatewayKey=os.getenv("GATEWAY_KEY"),
     )
 
 
-def loadDatabaseApiSettings() -> DatabaseApiSettings:
+def load_database_api_settings() -> DatabaseApiSettings:
     return DatabaseApiSettings(
         supabaseUrl=os.getenv("SUPABASE_URL", DEFAULT_DATABASE_API_URL),
         supabaseApiKey=os.getenv("SUPABASE_API_KEY"),
     )
 
 
-def loadOpenAIClientSettings(
+def load_openai_client_settings(
     apiKey: str | None = None,
     baseUrl: str | None = None,
     timeout: float | None = None,
@@ -99,9 +99,9 @@ def loadOpenAIClientSettings(
     )
 
 
-def loadLlmSettings() -> LlmSettings:
+def load_llm_settings() -> LlmSettings:
     """Chat requests use the same credentials, timeout and retries as the SDK client."""
-    client = loadOpenAIClientSettings()
+    client = load_openai_client_settings()
     return LlmSettings(
         apiKey=client.apiKey,
         baseUrl=client.baseUrl,
@@ -112,7 +112,7 @@ def loadLlmSettings() -> LlmSettings:
     )
 
 
-def loadEmbeddingSettings() -> EmbeddingSettings:
+def load_embedding_settings() -> EmbeddingSettings:
     batchSize = int(os.getenv("EMBEDDING_BATCH_SIZE", DEFAULT_EMBEDDING_BATCH_SIZE))
     if batchSize < 1:
         raise ValueError("EMBEDDING_BATCH_SIZE must be greater than zero.")

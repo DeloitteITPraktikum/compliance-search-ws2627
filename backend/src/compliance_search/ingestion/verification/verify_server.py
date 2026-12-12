@@ -107,37 +107,37 @@ class DocumentSource:
 
 
 def supabase_source(url: str, key: str) -> DocumentSource:
-    from compliance_search.clients.rest.database_api import createDatabaseSession, downloadPdf
-    from compliance_search.ingestion.downloading.download import loadActiveDocuments
+    from compliance_search.clients.rest.database_api import create_database_session, download_pdf
+    from compliance_search.ingestion.downloading.download import load_active_documents
 
-    session = createDatabaseSession(key)
-    return DocumentSource("supabase", lambda: loadActiveDocuments(session, url),
-                          lambda document_id: downloadPdf(session, url, document_id))
+    session = create_database_session(key)
+    return DocumentSource("supabase", lambda: load_active_documents(session, url),
+                          lambda document_id: download_pdf(session, url, document_id))
 
 
 def document_api_source(url: str, key: str) -> DocumentSource:
-    from compliance_search.clients.rest.document_api import downloadDocuments, listDocuments
-    from compliance_search.clients.rest.general_rest_api import startSession
+    from compliance_search.clients.rest.document_api import download_documents, list_documents
+    from compliance_search.clients.rest.general_rest_api import start_session
 
-    session = startSession(key)
+    session = start_session(key)
     url = url.rstrip("/")
 
     def active() -> list[dict[str, Any]]:
-        result = listDocuments(session, url)
+        result = list_documents(session, url)
         rows = result.get("documents", []) if isinstance(result, dict) else result
         return [row for row in rows if row.get("status") == "active"]
 
-    return DocumentSource("document_api", active, lambda document_id: downloadDocuments(session, url, document_id))
+    return DocumentSource("document_api", active, lambda document_id: download_documents(session, url, document_id))
 
 
 def source_from_env() -> DocumentSource | None:
     """Supabase if SUPABASE_API_KEY is set, else the document API if GATEWAY_KEY or KEY is set."""
-    from compliance_search.clients.clients_config import loadDatabaseApiSettings, loadDocumentApiSettings
+    from compliance_search.clients.clients_config import load_database_api_settings, load_document_api_settings
 
-    database = loadDatabaseApiSettings()
+    database = load_database_api_settings()
     if database.supabaseApiKey:
         return supabase_source(database.supabaseUrl, database.supabaseApiKey)
-    documents = loadDocumentApiSettings()
+    documents = load_document_api_settings()
     key = documents.gatewayKey or os.environ.get("KEY")
     if key:
         return document_api_source(documents.docsUrl, key)

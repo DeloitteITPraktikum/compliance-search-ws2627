@@ -49,7 +49,7 @@ class RestApiServerError(RestApiHTTPError):
     """The REST API returned a server error."""
 
 
-def sendApiRequest(
+def send_api_request(
     session: requests.Session,
     method: str,
     url: str,
@@ -139,7 +139,7 @@ def sendApiRequest(
     ) from error
 
 
-def startSession(
+def start_session(
     apiKey: str,
     *,
     headers: dict[str, str] | None = None,

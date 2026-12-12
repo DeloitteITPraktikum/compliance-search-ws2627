@@ -77,7 +77,7 @@ Die Verarbeitung besteht aktuell aus folgenden Schritten:
 3. Die Frage wird als `AskRequest` aus `models.py` zurückgegeben. Dadurch wird die Frage als nichtleerer String validiert.
 4. `answer_from_terminal()` in `query/answer/embedding_demo.py` übernimmt die Frage aus dem `AskRequest`.
 5. `answer_question(question)` erstellt einen Embedding-Client.
-6. `createEmbedding(...)` sendet die Frage an die Embedding-API.
+6. `create_embedding(...)` sendet die Frage an die Embedding-API.
 7. Die API liefert einen Vektor mit 1024 Gleitkommawerten zurück.
 8. Der Vektor wird aktuell in einem `AskResponse` ausgegeben.
 
@@ -89,7 +89,7 @@ Konsole
   -> (Sprache, AskRequest)
   -> answer_from_terminal()
   -> answer_question(request.question)
-  -> createEmbedding(...)
+  -> create_embedding(...)
   -> AskResponse
 ```
 
