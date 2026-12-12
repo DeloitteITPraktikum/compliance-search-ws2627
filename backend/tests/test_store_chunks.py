@@ -42,6 +42,8 @@ class FakeDatabase:
         self.chunks = {chunk.chunk_id: chunk for chunk in (chunks or [])}  # chunk_id -> Chunk
         self.failFor = failFor
         self.embedded = 0
+        self.saved_batches = []
+        self.deleted_batches = []
 
     def search(self, session, supabaseUrl, table, filters, *, columns="*", limit=None, offset=None, timeout=30):
         if table == "documents":
@@ -66,6 +68,16 @@ class FakeDatabase:
         self.chunks[row["chunk_id"]] = Chunk(**fields)
         return [row]
 
+    def save(self, session, supabaseUrl, table, rows, *, conflictColumn=None, timeout=30):
+        self.saved_batches.append(list(rows))
+        saved = []
+        for row in rows:
+            saved.extend(self.insert(
+                session, supabaseUrl, table, row,
+                conflictColumn=conflictColumn, timeout=timeout,
+            ))
+        return saved
+
     def patch(self, session, url, table, column, value, fields, *, columns):
         assert (table, column, columns) == ("chunks", "chunk_id", "chunk_id")
         assert "embedding_vector" not in fields
@@ -79,6 +91,15 @@ class FakeDatabase:
             if getattr(chunk, column) != value
         }
 
+    def delete_many(self, session, supabaseUrl, table, column, values, *, timeout=30):
+        assert table == "chunks"
+        self.deleted_batches.append((column, list(values)))
+        values = set(values)
+        self.chunks = {
+            chunkId: chunk for chunkId, chunk in self.chunks.items()
+            if getattr(chunk, column) not in values
+        }
+
     def embed(self, client, texts):
         self.embedded += len(texts)
         return [[0.1] * 1024 for _ in texts]
@@ -86,8 +107,8 @@ class FakeDatabase:
 
 def use_fakes(monkeypatch, database):
     monkeypatch.setattr(database_api, "search_table_rows", database.search)
-    monkeypatch.setattr(store_chunks, "insert_table_row", database.insert)
-    monkeypatch.setattr(store_chunks, "delete_table_row", database.delete)
+    monkeypatch.setattr(store_chunks, "insert_table_rows", database.save)
+    monkeypatch.setattr(store_chunks, "delete_table_rows", database.delete_many)
     monkeypatch.setattr(store_chunks, "create_embeddings", database.embed)
     monkeypatch.setattr(store_chunks, "update_table_fields", database.patch)
 
@@ -130,7 +151,7 @@ def test_indexing_uses_gateway_batch_size(monkeypatch, size, expected):
     client = Mock()
     client.embeddings.create.side_effect = lambda **kwargs: embedding_response(len(kwargs["input"]))
     database = FakeDatabase()
-    monkeypatch.setattr(store_chunks, "insert_table_row", database.insert)
+    monkeypatch.setattr(store_chunks, "insert_table_rows", database.save)
     chunks = [make_chunk(f"Article {i}") for i in range(450)]
 
     store_chunks.update_document(None, URL, client, chunks[0].document_id, chunks, {})
@@ -147,9 +168,9 @@ def test_later_embedding_failure_leaves_document_untouched(monkeypatch):
         embedding_response(100),
         RuntimeError("gateway unavailable"),
     ]
-    insert, delete = Mock(), Mock()
-    monkeypatch.setattr(store_chunks, "insert_table_row", insert)
-    monkeypatch.setattr(store_chunks, "delete_table_row", delete)
+    save, delete = Mock(), Mock()
+    monkeypatch.setattr(store_chunks, "insert_table_rows", save)
+    monkeypatch.setattr(store_chunks, "delete_table_rows", delete)
     chunks = [make_chunk(f"Article {i}") for i in range(101)]
     documentId = chunks[0].document_id
     stored = {"obsolete": {"document_id": documentId, "text_hash": "old"}}
@@ -157,7 +178,7 @@ def test_later_embedding_failure_leaves_document_untouched(monkeypatch):
     with pytest.raises(RuntimeError, match="gateway unavailable"):
         store_chunks.update_document(None, URL, client, documentId, chunks, stored)
 
-    insert.assert_not_called()
+    save.assert_not_called()
     delete.assert_not_called()
 
 
@@ -196,10 +217,12 @@ def test_changed_document_updates_changed_chunks_and_removes_old_ones(monkeypatc
     assert set(database.chunks) == {kept.chunk_id, changedNew.chunk_id}
     assert database.chunks[changedNew.chunk_id].text_hash == "new"
     assert database.embedded == 1
+    assert len(database.saved_batches) == 1
+    assert database.deleted_batches == [("chunk_id", [removed.chunk_id])]
     assert report["chunks_removed"] == 1
 
 
-def test_deleted_or_superseded_documents_lose_all_their_chunks(monkeypatch):
+def test_only_deleted_documents_lose_all_their_chunks(monkeypatch):
     database = FakeDatabase(
         documents={"DELETED_EN": "deleted", "OLD_EN": "superseded", "KEPT_EN": "active"},
         chunks=[make_chunk("Article 1", "DELETED_EN"), make_chunk("Article 1", "OLD_EN"), make_chunk("Article 1", "KEPT_EN")],
@@ -208,8 +231,9 @@ def test_deleted_or_superseded_documents_lose_all_their_chunks(monkeypatch):
 
     report = run([make_chunk("Article 1", "KEPT_EN")])
 
-    assert set(database.chunks) == {"KEPT_EN#Article 1"}
-    assert report["documents_removed"] == 2
+    assert set(database.chunks) == {"OLD_EN#Article 1", "KEPT_EN#Article 1"}
+    assert database.deleted_batches == [("document_id", ["DELETED_EN"])]
+    assert report["documents_removed"] == 1
 
 
 def test_chunks_of_inactive_documents_are_not_stored(monkeypatch):
@@ -261,7 +285,7 @@ def test_changed_chunker_version_updates_unchanged_text(monkeypatch):
     assert database.chunks[old.chunk_id].chunker_version == "3"
 
 
-def test_inactive_chunks_removed_without_new_chunks(monkeypatch):
+def test_only_deleted_chunks_removed_without_new_chunks(monkeypatch):
     database = FakeDatabase(
         documents={
             "DELETED_EN": "deleted",
@@ -278,8 +302,8 @@ def test_inactive_chunks_removed_without_new_chunks(monkeypatch):
 
     report = run([])
 
-    assert database.chunks == {}
-    assert report["documents_removed"] == 3
+    assert set(database.chunks) == {"OLD_EN#Article 5", "REPEALED_EN#Article 5"}
+    assert report["documents_removed"] == 1
 
 
 def sync_fakes(monkeypatch, database, metadata, chunks):
@@ -289,7 +313,7 @@ def sync_fakes(monkeypatch, database, metadata, chunks):
     monkeypatch.setattr(sync, "create_database_session", Mock())
     monkeypatch.setattr(sync, "create_openai_client", Mock())
     monkeypatch.setattr(sync, "load_active_documents", Mock(return_value=[metadata]))
-    monkeypatch.setattr(sync, "load_document_statuses", Mock(return_value={metadata["id"]: "active"}))
+    monkeypatch.setattr(sync, "load_document_statuses", lambda *_: database.documents.copy())
     monkeypatch.setattr(sync, "load_stored_chunks", Mock(wraps=store_chunks.load_stored_chunks))
     monkeypatch.setattr(sync, "download_pdf", Mock(return_value=b"pdf"))
     monkeypatch.setattr(sync, "create_converter", Mock())

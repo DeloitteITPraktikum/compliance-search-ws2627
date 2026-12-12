@@ -1,7 +1,7 @@
 """Supabase REST and Storage API client."""
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import requests
@@ -9,6 +9,7 @@ import requests
 from compliance_search.clients.rest.general_rest_api import send_api_request, start_session
 
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
+BULK_REQUEST_BATCH_SIZE = 100
 
 
 def create_database_session(apiKey: str) -> requests.Session:
@@ -62,6 +63,54 @@ def insert_table_row(
         timeout=timeout,
     )
     return response.json() if response.content else []
+
+
+def insert_table_rows(
+    session: requests.Session,
+    supabaseUrl: str,
+    table: str,
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    conflictColumn: str | None = None,
+    timeout: int = 30,
+) -> list[dict[str, Any]]:
+    """Insert or upsert multiple rows in bounded PostgREST requests."""
+    _validate_table_name(table)
+    if not rows:
+        return []
+    if any(not row for row in rows):
+        raise ValueError("rows must not contain empty rows.")
+    columns = set(rows[0])
+    if any(set(row) != columns for row in rows[1:]):
+        raise ValueError("all rows must contain the same columns.")
+    if conflictColumn is not None and (
+        not conflictColumn
+        or any(character in conflictColumn for character in "/?#,")
+        or any(conflictColumn not in row for row in rows)
+    ):
+        raise ValueError("conflictColumn must be present in every row.")
+
+    headers = (
+        {"Prefer": "resolution=merge-duplicates,return=representation"}
+        if conflictColumn is not None
+        else {"Prefer": "return=representation"}
+    )
+    params = {"on_conflict": conflictColumn} if conflictColumn is not None else None
+    saved: list[dict[str, Any]] = []
+    for start in range(0, len(rows), BULK_REQUEST_BATCH_SIZE):
+        batch = rows[start:start + BULK_REQUEST_BATCH_SIZE]
+        response = send_api_request(
+            session,
+            "POST",
+            f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
+            params=params,
+            jsonData=[dict(row) for row in batch],
+            headers=headers,
+            timeout=timeout,
+        )
+        if response.content:
+            saved.extend(response.json())
+    return saved
 
 
 def search_table_rows(
@@ -150,6 +199,46 @@ def delete_table_row(
         timeout=timeout,
     )
     return response.json() if response.content else []
+
+
+def delete_table_rows(
+    session: requests.Session,
+    supabaseUrl: str,
+    table: str,
+    column: str,
+    values: Sequence[str],
+    *,
+    timeout: int = 30,
+) -> list[dict[str, Any]]:
+    """Delete rows matching multiple values using bounded PostgREST IN filters."""
+    _validate_table_name(table)
+    if not column or any(character in column for character in "/?#,"):
+        raise ValueError("column is invalid.")
+    if any(not isinstance(value, str) or not value for value in values):
+        raise ValueError("values must contain non-empty strings.")
+    uniqueValues = list(dict.fromkeys(values))
+    if not uniqueValues:
+        return []
+
+    deleted: list[dict[str, Any]] = []
+    for start in range(0, len(uniqueValues), BULK_REQUEST_BATCH_SIZE):
+        batch = uniqueValues[start:start + BULK_REQUEST_BATCH_SIZE]
+        quotedValues = []
+        for value in batch:
+            escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+            quotedValues.append(f'"{escaped}"')
+        inValues = ",".join(quotedValues)
+        response = send_api_request(
+            session,
+            "DELETE",
+            f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
+            params={column: f"in.({inValues})"},
+            headers={"Prefer": "return=representation"},
+            timeout=timeout,
+        )
+        if response.content:
+            deleted.extend(response.json())
+    return deleted
 
 
 def get_table_field(

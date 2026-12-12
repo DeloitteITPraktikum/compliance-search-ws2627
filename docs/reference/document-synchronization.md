@@ -70,8 +70,9 @@ after all writes and removals for that document have succeeded.
 
 Failed documents are retried during the next sync.
 
-Inactive documents lose their chunks even if no active
-documents require processing.
+Deleted documents lose their chunks even if no active
+documents require processing. Superseded and repealed documents
+keep their existing chunks and are not reprocessed.
 
 Document metadata upserts exclude both indexing fields.
 

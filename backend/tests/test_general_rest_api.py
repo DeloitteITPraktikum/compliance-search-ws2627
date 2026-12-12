@@ -100,6 +100,83 @@ def test_database_session_requires_a_key():
         database_api.create_database_session("")
 
 
+def test_insert_table_rows_sends_a_bulk_upsert(monkeypatch):
+    send = Mock()
+    send.return_value.content = b'[{"id": 1}, {"id": 2}]'
+    send.return_value.json.return_value = [{"id": 1}, {"id": 2}]
+    monkeypatch.setattr(database_api, "send_api_request", send)
+    rows = [{"id": 1, "value": "a"}, {"id": 2, "value": "b"}]
+
+    saved = database_api.insert_table_rows(
+        None, "https://example.test", "items", rows, conflictColumn="id"
+    )
+
+    assert saved == [{"id": 1}, {"id": 2}]
+    send.assert_called_once_with(
+        None,
+        "POST",
+        "https://example.test/rest/v1/items",
+        params={"on_conflict": "id"},
+        jsonData=rows,
+        headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        timeout=30,
+    )
+
+
+def test_insert_table_rows_splits_large_batches(monkeypatch):
+    send = Mock()
+    send.return_value.content = b"[]"
+    send.return_value.json.return_value = []
+    monkeypatch.setattr(database_api, "send_api_request", send)
+    monkeypatch.setattr(database_api, "BULK_REQUEST_BATCH_SIZE", 2)
+
+    database_api.insert_table_rows(
+        None, "https://example.test", "items", [{"id": 1}, {"id": 2}, {"id": 3}]
+    )
+
+    assert send.call_count == 2
+    assert [call.kwargs["jsonData"] for call in send.call_args_list] == [
+        [{"id": 1}, {"id": 2}],
+        [{"id": 3}],
+    ]
+
+
+def test_delete_table_rows_uses_a_quoted_in_filter(monkeypatch):
+    send = Mock()
+    send.return_value.content = b"[]"
+    send.return_value.json.return_value = []
+    monkeypatch.setattr(database_api, "send_api_request", send)
+    values = ["A#1", "B,2", 'C"3', r"D\4"]
+
+    database_api.delete_table_rows(
+        None, "https://example.test", "items", "id", values
+    )
+
+    send.assert_called_once_with(
+        None,
+        "DELETE",
+        "https://example.test/rest/v1/items",
+        params={"id": 'in.("A#1","B,2","C\\"3","D\\\\4")'},
+        headers={"Prefer": "return=representation"},
+        timeout=30,
+    )
+
+
+def test_delete_table_rows_splits_batches_and_skips_empty_input(monkeypatch):
+    send = Mock()
+    send.return_value.content = b"[]"
+    send.return_value.json.return_value = []
+    monkeypatch.setattr(database_api, "send_api_request", send)
+    monkeypatch.setattr(database_api, "BULK_REQUEST_BATCH_SIZE", 2)
+
+    database_api.delete_table_rows(
+        None, "https://example.test", "items", "id", ["a", "b", "c"]
+    )
+    database_api.delete_table_rows(None, "https://example.test", "items", "id", [])
+
+    assert send.call_count == 2
+
+
 @pytest.mark.parametrize("document_id", ["", "a/b", r"a\b"])
 def test_pdf_paths_reject_invalid_ids_before_making_a_request(document_id):
     session = Mock()
