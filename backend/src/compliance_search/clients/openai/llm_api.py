@@ -14,24 +14,17 @@ from compliance_search.clients.clients_config import LlmSettings
 logger = logging.getLogger(__name__)
 
 
-def send_prompt(
+def send_messages(
     client: OpenAI,
     settings: LlmSettings,
-    prompt: str,
-    systemPrompt: str | None = None,
+    messages: list[dict[str, str]],
 ) -> str:
-    """Send the optional system message before the user prompt and return the first answer.
+    """Send prepared messages and return the first answer.
 
-    An empty prompt raises ValueError. Missing choices or blank replies raise
-    OpenAIResponseError. Log duration and token usage for successful replies.
+    Reject empty requests and raise OpenAIResponseError for missing or blank answers.
     """
-    if not isinstance(prompt, str) or not prompt.strip():
-        raise ValueError("prompt must be a non-empty string.")
-
-    messages = []
-    if systemPrompt:
-        messages.append({"role": "system", "content": systemPrompt})
-    messages.append({"role": "user", "content": prompt})
+    if not messages:
+        raise ValueError("messages must not be empty.")
 
     start = time.perf_counter()
     response = run_openai_request(

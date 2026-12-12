@@ -2,6 +2,16 @@
 
 Both the nightly pipeline and the local command use chunk_document. Metadata
 from the document API takes precedence over values inferred from the header.
+
+The local command reads every out/parsed/docling/<doc_type>/<id>/elements.jsonl
+(written by parsing/parse_documents.py) and writes out/chunks/<id>Chunks.jsonl.
+The document metadata comes from out/metadata/<id>.json when available,
+otherwise from the document header.
+
+Each recital, article, annex, guideline paragraph, circular module and chapter
+unit becomes one or more chunks (chunker.py: chunk_elements).
+
+    uv run --project backend python -m compliance_search.ingestion.chunking.chunk_documents
 """
 import json
 from collections import Counter

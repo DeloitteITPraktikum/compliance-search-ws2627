@@ -2,6 +2,21 @@
 
 The nightly pipeline downloads supported types in memory. The local command
 saves all active PDFs and metadata for inspection under out/.
+
+The nightly sync reads active metadata from the ``documents`` table and fetches
+supported PDFs from Supabase Storage. ``fetch_active_documents`` yields every
+active, supported PDF for the in-memory workflow.
+
+The local command also saves PDFs and metadata so the parsing and chunking
+commands can be run by hand to inspect their output:
+
+    out/pdfs/<doc_type>/<id>.pdf   the PDF from Supabase Storage
+    out/metadata/<id>.json         the row from the table documents
+
+PDFs for inactive documents are removed from out/pdfs/. The folders are set in
+ingestion/local_output.py.
+
+Needs SUPABASE_URL and SUPABASE_API_KEY.
 """
 import hashlib
 import json

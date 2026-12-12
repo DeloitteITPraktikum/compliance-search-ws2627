@@ -2,7 +2,6 @@
 
 import hashlib
 from datetime import datetime, timezone
-from typing import Any
 
 from compliance_search.clients.rest.database_api import (
     create_database_session,
@@ -43,6 +42,10 @@ def sync_documents(
         if not documentId:
             raise ValueError("Document API returned a document without an id.")
 
+        # Only the indexer may change the state of the last successful run.
+        row = dict(remoteMetadata)
+        row.pop("indexed_fingerprint", None)
+        row.pop("indexed_chunk_count", None)
         if remoteMetadata.get("status") == "deleted":
             delete_pdf(
                 databaseSession,
@@ -50,7 +53,6 @@ def sync_documents(
                 documentId,
             )
 
-            row = dict(remoteMetadata)
             row["last_synced_at"] = datetime.now(timezone.utc).isoformat()
             insert_table_row(
                 databaseSession,
@@ -100,7 +102,6 @@ def sync_documents(
         else:
             skipped += 1
 
-        row: dict[str, Any] = dict(remoteMetadata)
         row["last_synced_at"] = datetime.now(timezone.utc).isoformat()
         insert_table_row(
             databaseSession,

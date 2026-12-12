@@ -1,6 +1,10 @@
 """Parse PDFs with Docling into elements in reading order.
 
-The nightly pipeline reads PDF bytes. The local command reads files from out/pdfs/.
+The nightly pipeline reads PDF bytes. The local command reads files from
+out/pdfs/<doc_type>/<id>.pdf and writes
+out/parsed/docling/<doc_type>/<id>/elements.jsonl for the chunking command:
+
+    uv run --project backend python -m compliance_search.ingestion.parsing.parse_documents
 """
 import hashlib
 import json
@@ -9,10 +13,12 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+from docling.document_converter import DocumentConverter
+
 from compliance_search.ingestion.local_output import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
-from compliance_search.ingestion.parsing.parser import parse_pdf, parse_pdf_bytes
+from compliance_search.ingestion.parsing.parser import create_converter, parse_pdf, parse_pdf_bytes
 from compliance_search.ingestion.run_report import (
     RunStats,
     print_document,
@@ -27,16 +33,21 @@ def parse_documents(
     documents: Iterable[DownloadedDocument], failures: Counter[str] | None = None,
 ) -> Iterable[ParsedDocument]:
     """Yield parsed documents, logging and skipping failed PDFs."""
+    converter = create_converter()
     for document in documents:
         try:
-            yield parse_document(document)
+            yield parse_document(document, converter=converter)
         except Exception as error:  # noqa: BLE001 - report the document and go on with the next one
             record_failure(failures, "parse", document.metadata.get("id", "<unknown>"), error)
 
 
-def parse_document(document: DownloadedDocument) -> ParsedDocument:
+def parse_document(
+    document: DownloadedDocument, *, converter: DocumentConverter | None = None,
+) -> ParsedDocument:
     """Parse the downloaded bytes and keep the document metadata."""
-    elements = parse_pdf_bytes(document.pdf_bytes)
+    elements = parse_pdf_bytes(document.pdf_bytes, converter=converter)
+    if not elements:
+        raise ValueError("Docling found no text")
     return ParsedDocument(metadata=document.metadata, elements=elements)
 
 
@@ -71,6 +82,7 @@ def main() -> None:
     print_start(pdf_files, SOURCE_ROOT, OUTPUT_FOLDER, REPOSITORY_ROOT)
 
     run = RunStats(total=len(pdf_files))
+    converter = create_converter()
     for number, pdf_path in enumerate(pdf_files, start=1):
         document_id = pdf_path.stem
         doc_type = pdf_path.relative_to(SOURCE_ROOT).parts[0]
@@ -79,7 +91,7 @@ def main() -> None:
         try:
             with pdf_path.open("rb") as pdf:
                 pdf_hash = hashlib.file_digest(pdf, "sha256").hexdigest()
-            elements = parse_pdf(pdf_path)
+            elements = parse_pdf(pdf_path, converter=converter)
             write_elements(elements, output, pdf_hash)
             print_document(run, number, document_id, elements, start)
         except Exception as exc:  # noqa: BLE001 - report the document and go on with the next one

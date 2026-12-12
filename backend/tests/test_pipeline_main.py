@@ -9,7 +9,6 @@ from docling_core.types.doc import DoclingDocument, TableCell, TableData
 from pypdf import PdfWriter
 
 from compliance_search.ingestion.chunking import chunk_documents as chunking
-from compliance_search.ingestion.downloading import download
 from compliance_search.ingestion.indexing import store_chunks
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.parsing import parse_documents as parsing, parser
@@ -43,7 +42,10 @@ METADATA = {"id": "32025R0301_EN", "family_id": "32025R0301", "version_date": "2
 # Does parse_document hand the PDF bytes to Docling and keep the metadata?
 def test_parse_document_uses_docling(monkeypatch):
     calls = []
-    monkeypatch.setattr(parsing, "parse_pdf_bytes", lambda pdf_bytes: calls.append(pdf_bytes) or ELEMENTS)
+    monkeypatch.setattr(
+        parsing, "parse_pdf_bytes",
+        lambda pdf_bytes, *, converter=None: calls.append(pdf_bytes) or ELEMENTS,
+    )
 
     parsed = parsing.parse_document(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
 
@@ -53,7 +55,11 @@ def test_parse_document_uses_docling(monkeypatch):
 
 # Does parse_documents report a failing document and go on with the next one?
 def test_parse_documents_skips_failures(monkeypatch, capsys):
-    def parse(pdf_bytes):
+    factory = Mock()
+    monkeypatch.setattr(parsing, "create_converter", factory)
+
+    def parse(pdf_bytes, *, converter):
+        assert converter is factory.return_value
         if pdf_bytes == b"bad":
             raise RuntimeError("broken PDF")
         return ELEMENTS
@@ -64,6 +70,7 @@ def test_parse_documents_skips_failures(monkeypatch, capsys):
 
     parsed = list(parsing.parse_documents(documents))
 
+    factory.assert_called_once()
     assert [document.metadata["id"] for document in parsed] == ["32025R0301_EN"]
     assert "could not parse BAD: broken PDF" in capsys.readouterr().out
 
@@ -195,9 +202,10 @@ def pipeline(monkeypatch):
     rows = [METADATA]
     monkeypatch.setattr(update, "create_database_session", lambda key: None)
     monkeypatch.setattr(update, "create_openai_client", lambda apiKey: None)
-    monkeypatch.setattr(download, "load_active_documents", lambda *_: rows)
-    monkeypatch.setattr(download, "download_pdf", lambda session, url, doc_id: doc_id.encode())
-    monkeypatch.setattr(parsing, "parse_pdf_bytes", lambda pdf: ELEMENTS)
+    monkeypatch.setattr(update, "load_active_documents", lambda *_: rows)
+    monkeypatch.setattr(update, "download_pdf", lambda session, url, doc_id: doc_id.encode())
+    monkeypatch.setattr(parsing, "create_converter", Mock())
+    monkeypatch.setattr(parsing, "parse_pdf_bytes", lambda pdf, *, converter: ELEMENTS)
     monkeypatch.setattr(store_chunks, "load_document_statuses", lambda *_: {row["id"]: "active" for row in rows})
     monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: {})
     monkeypatch.setattr(store_chunks, "create_embeddings", lambda client, texts: [[0.1] for _ in texts])
@@ -226,7 +234,7 @@ def test_failed_document_is_reported_after_indexing_the_next_one(stage, pipeline
     monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: stored)
 
     if stage == "download":
-        monkeypatch.setattr(download, "download_pdf", Mock(side_effect=[OSError("offline"), b"good"]))
+        monkeypatch.setattr(update, "download_pdf", Mock(side_effect=[OSError("offline"), b"good"]))
     elif stage == "parse":
         monkeypatch.setattr(parsing, "parse_pdf_bytes", Mock(side_effect=[ValueError("bad PDF"), ELEMENTS]))
     else:
@@ -244,7 +252,8 @@ def test_partial_conversion_preserves_indexed_chunks_and_reports_parse_failure(p
     _, insert, delete = pipeline
     stored = {"previous": {"document_id": METADATA["id"], "text_hash": "old"}}
     monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: stored)
-    monkeypatch.setattr(download, "download_pdf", lambda *_: blank_pdf())
+    monkeypatch.setattr(update, "download_pdf", lambda *_: blank_pdf())
+    monkeypatch.setattr(parsing, "create_converter", parser.create_converter)
     monkeypatch.setattr(parsing, "parse_pdf_bytes", parser.parse_pdf_bytes)
     result = Mock(status=ConversionStatus.PARTIAL_SUCCESS, errors=[Mock(error_message="page 2 failed")])
     monkeypatch.setattr(parser.DocumentConverter, "convert", Mock(return_value=result))
@@ -260,14 +269,14 @@ def test_partial_conversion_preserves_indexed_chunks_and_reports_parse_failure(p
 def test_chunk_command_counts_failures_from_all_stages(pipeline, monkeypatch, capsys):
     rows, insert, _ = pipeline
     rows.extend({**METADATA, "id": doc_id} for doc_id in ["BAD_PDF", "NO_UNITS", "DB_ERROR"])
-    monkeypatch.setattr(download, "download_pdf", Mock(side_effect=[OSError("offline"), b"a", b"b", b"c"]))
+    monkeypatch.setattr(update, "download_pdf", Mock(side_effect=[OSError("offline"), b"a", b"b", b"c"]))
     parse = Mock(side_effect=[ValueError("Docling found no text"), ELEMENTS[:2], ELEMENTS])
     monkeypatch.setattr(parsing, "parse_pdf_bytes", parse)
     insert.side_effect = RuntimeError("write failed")
     monkeypatch.setenv("SUPABASE_URL", "https://example.test")
     monkeypatch.setenv("SUPABASE_API_KEY", "database-key")
 
-    assert update.main() == 1
+    assert update.main([]) == 1
     output = capsys.readouterr().out
     assert "Chunk update failed for 4 documents" in output
     for stage in ("download", "parse", "chunk", "index"):
@@ -280,7 +289,7 @@ def test_nightly_refresh_fails_even_when_no_download_succeeds(pipeline, monkeypa
     monkeypatch.setenv("GATEWAY_KEY", "gateway-key")
     monkeypatch.setenv("SUPABASE_API_KEY", "database-key")
     monkeypatch.setattr(refresh, "sync_documents", lambda *_: {})
-    monkeypatch.setattr(download, "download_pdf", Mock(side_effect=OSError("offline")))
+    monkeypatch.setattr(update, "download_pdf", Mock(side_effect=OSError("offline")))
 
     with pytest.raises(RuntimeError, match="download=2"):
         refresh.refresh_search_data()
@@ -295,3 +304,23 @@ def test_indexing_failure_alone_fails_the_refresh(pipeline):
 
     with pytest.raises(RuntimeError, match="index=1"):
         update.update_chunks("https://example.test", "database-key")
+
+
+def test_local_parser_reuses_one_converter_per_run(monkeypatch, tmp_path):
+    folder = tmp_path / "circular"
+    folder.mkdir()
+    for name in ("first.pdf", "second.pdf"):
+        (folder / name).write_bytes(b"placeholder")
+    monkeypatch.setattr(parsing, "SOURCE_ROOT", tmp_path)
+    monkeypatch.setattr(parsing, "OUTPUT_FOLDER", tmp_path / "parsed")
+    monkeypatch.setattr(parsing, "REPOSITORY_ROOT", tmp_path)
+    factory = Mock(side_effect=[object(), object()])
+    parse = Mock(return_value=ELEMENTS)
+    monkeypatch.setattr(parsing, "create_converter", factory)
+    monkeypatch.setattr(parsing, "parse_pdf", parse)
+
+    parsing.main()
+    parsing.main()
+
+    first, second, third, fourth = [call.kwargs["converter"] for call in parse.call_args_list]
+    assert first is second and third is fourth and first is not third

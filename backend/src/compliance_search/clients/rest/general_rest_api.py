@@ -62,9 +62,41 @@ def send_api_request(
 ) -> requests.Response:
     """Send a request with per-host rate limiting and translate failures to RestApiError.
 
-    Each attempt counts toward the rolling 60-second limit for this process.
-    For HTTP 429, try up to five times using Retry-After in seconds or exponential
-    backoff. Preserve the HTTP response on status errors.
+    The rate limiter permits at most ``MAX_REQUESTS_PER_MINUTE`` attempts per
+    URL host and port in a rolling 60-second window within this
+    Python process. Its lock protects slot reservation only; it is released
+    before sleeping or performing network I/O. HTTP 429 responses are retried
+    up to five times, honoring a numeric ``Retry-After`` value when supplied
+    and otherwise using exponential backoff. GET and HEAD also retry
+    transient connection errors and timeouts (at most five total attempts).
+
+    Mapping-valued ``jsonData`` is copied to a regular dictionary before being
+    passed to ``requests``; supported list values are passed through as-is.
+
+    Args:
+        session: Requests session used to make the HTTP call, including its
+            configured default headers and authentication.
+        method: HTTP method, such as ``"GET"`` or ``"POST"``.
+        url: Absolute endpoint URL; its origin selects the rate-limit bucket.
+        params: Optional query parameters.
+        jsonData: Optional JSON-compatible mapping or supported list payload.
+        data: Optional raw request body.
+        headers: Optional headers for this request, in addition to session
+            defaults.
+        timeout: Per-request timeout in seconds.
+
+    Returns:
+        The successful :class:`requests.Response`.
+
+    Raises:
+        RestApiTimeoutError: If the request times out.
+        RestApiConnectionError: If the API host cannot be reached.
+        RestApiRequestError: If another request-level error occurs before an
+            HTTP response is received.
+        RestApiConfigError: If credentials or permissions are rejected.
+        RestApiRateLimitError: If the rate limit persists after retries.
+        RestApiServerError: If the API returns a server error.
+        RestApiHTTPError: If the API returns another unsuccessful status.
     """
     host = urlsplit(url).netloc.casefold()
     for attempt in range(5):
@@ -94,11 +126,23 @@ def send_api_request(
                 timeout=timeout,
             )
         except requests.Timeout as exc:
+            if method.upper() in {"GET", "HEAD"} and attempt < 4:
+                logger.warning("REST read timed out; retrying (attempt %d/5)", attempt + 1)
+                time.sleep(2 ** attempt)
+                continue
             logger.error("REST API request timed out: method=%s timeout=%s", method, timeout)
             raise RestApiTimeoutError(
                 f"No response from the REST API within {timeout} seconds."
             ) from exc
         except requests.ConnectionError as exc:
+            if (
+                method.upper() in {"GET", "HEAD"}
+                and not isinstance(exc, requests.exceptions.SSLError)
+                and attempt < 4
+            ):
+                logger.warning("REST read connection failed; retrying (attempt %d/5)", attempt + 1)
+                time.sleep(2 ** attempt)
+                continue
             logger.error("REST API is unreachable: method=%s", method)
             raise RestApiConnectionError("The REST API is unreachable.") from exc
         except requests.RequestException as exc:

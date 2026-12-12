@@ -202,17 +202,38 @@ def update_table_field(
 
     The caller must choose a unique filter when only one row should change.
     """
+    return update_table_fields(
+        session, supabaseUrl, table, rowColumn, rowValue, {column: value}, timeout=timeout
+    )
+
+
+def update_table_fields(
+    session: requests.Session,
+    supabaseUrl: str,
+    table: str,
+    rowColumn: str,
+    rowValue: str,
+    fields: Mapping[str, Any],
+    *,
+    columns: str = "*",
+    timeout: int = 30,
+) -> list[dict[str, Any]]:
+    """Patch several fields together, returning the selected columns of the affected rows."""
     _validate_table_name(table)
-    for columnName in (rowColumn, column):
-        if not columnName or any(character in columnName for character in "/?#"):
+    if not fields or not columns.strip():
+        raise ValueError("fields and columns must not be empty.")
+    for column_name in (rowColumn, *fields):
+        if not column_name or any(character in column_name for character in "/?#,"):
             raise ValueError("column is invalid.")
+    if any(character in columns for character in "?#"):
+        raise ValueError("columns is invalid.")
 
     response = send_api_request(
         session,
         "PATCH",
         f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
-        params={rowColumn: f"eq.{rowValue}"},
-        jsonData={column: value},
+        params={rowColumn: f"eq.{rowValue}", "select": columns},
+        jsonData=dict(fields),
         headers={"Prefer": "return=representation"},
         timeout=timeout,
     )
