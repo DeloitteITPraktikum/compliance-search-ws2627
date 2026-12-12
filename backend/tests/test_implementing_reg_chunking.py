@@ -7,7 +7,10 @@ from compliance_search.ingestion.grader_keys import normalize_article
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.chunking.chunker import chunk_elements
 from compliance_search.ingestion.chunking.chunk_documents import read_elements
+from compliance_search.ingestion.chunking.chunks import pack, split_text
 from compliance_search.ingestion.chunking.metadata import infer_metadata
+from compliance_search.ingestion.chunking.units.draft import Block
+from compliance_search.ingestion.chunking.units.tables import markdown_header
 
 METADATA = {"id": "32024R2956_EN", "family_id": "32024R2956", "version_date": "2024-11-29", "language": "EN",
             "doc_type": "implementing_regulation", "title": "Implementing Regulation (EU) 2024/2956"}
@@ -208,6 +211,33 @@ def test_annex_table_split_repeats_header():
     assert all(chunk.text.startswith("| Type of entity | List of activities |") for chunk in chunks)
     assert all(len(chunk.embedding_text) <= 4000 for chunk in chunks)
     assert [chunk.chunk_id for chunk in chunks][:2] == ["32024R2956_EN#annex#II#part-001", "32024R2956_EN#annex#II#part-002"]
+
+
+@pytest.mark.parametrize("remaining", [0, -1])
+def test_table_header_leaving_no_room_for_a_row_fails_the_document(remaining):
+    rows = [["Identifier", "Service"], ["S01", "Project management"]]
+    elements = document(annexes=annex(element("Introduction."), table(rows, 7)))
+    [chunk] = chunk_elements(elements, METADATA)
+    # The table starts a fresh chunk when it no longer fits after the introduction.
+    context = chunk.embedding_text.split("\n", 1)[0]
+    limit = len(f"{context}\n{markdown_header(rows[0])}\n") + remaining
+
+    with pytest.raises(ValueError, match="Page 7: table header leaves no room"):
+        chunk_elements(elements, METADATA, max_chars=limit)
+
+
+def test_long_table_row_keeps_its_header_and_advances_by_half_a_piece():
+    row = Block("x" * 999 + "!", {7}, "Header", {42})
+    parts = pack([row], limit=len("Header\n") + 300)
+
+    assert parts == [[Block(row.text[start:start + 300], {7}, "Header", {42})]
+                     for start in (0, 150, 300, 450, 600, 750)]
+
+
+def test_overlap_uses_the_actual_sentence_break_and_respects_the_configured_maximum():
+    text = "a" * 299 + ". " + "b" * 500
+    assert split_text(text, 500, 400) == [text[:300], text[150:650], text[400:]]
+    assert split_text("x" * 1200, 1000, 400) == ["x" * 1000, "x" * 600]
 
 
 # Is the repeated header of a table on the next page dropped?

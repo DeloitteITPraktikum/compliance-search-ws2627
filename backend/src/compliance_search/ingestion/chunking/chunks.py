@@ -19,8 +19,8 @@ from compliance_search.ingestion.chunking.decisions import note
 from compliance_search.ingestion.chunking.units.draft import Block, DraftUnit
 from compliance_search.models import Chunk
 
-# Bump when the chunking rules change, so cached embeddings are rebuilt
-CHUNKER_VERSION = "3"
+# Bump when the chunking rules change. The text hash controls embedding reuse.
+CHUNKER_VERSION = "4"
 DEFAULT_MAX_CHARS = 4000
 DEFAULT_OVERLAP_CHARS = 400
 
@@ -107,8 +107,12 @@ def pack(blocks: list[Block], limit: int) -> list[list[Block]]:
                 parts.append(current)
                 current = []
             header_chars = len(block.table_header) + 1 if block.table_header else 0
+            text_limit = limit - header_chars
+            if text_limit <= 0:
+                raise ValueError(f"Page {min(block.pages)}: table header leaves no room for row text "
+                                 f"({header_chars} characters required, {limit} available)")
             note(block.elements, "block_cut")
-            for piece in split_text(block.text, limit - header_chars, DEFAULT_OVERLAP_CHARS):
+            for piece in split_text(block.text, text_limit, DEFAULT_OVERLAP_CHARS):
                 parts.append([Block(piece, block.pages, block.table_header, block.elements)])
             continue
         if current and len(render(current + [block])) > limit:
@@ -149,7 +153,9 @@ def split_text(text: str, max_chars: int, overlap_chars: int) -> list[str]:
         if end >= len(text):
             break
 
-        next_start = max(start + 1, end - overlap_chars)
+        # A long header or an early sentence break can leave a piece shorter than the usual overlap.
+        overlap = min(overlap_chars, len(part) // 2)
+        next_start = max(start + 1, end - overlap)
         while next_start < len(text) and text[next_start].isspace():
             next_start += 1
         start = next_start
