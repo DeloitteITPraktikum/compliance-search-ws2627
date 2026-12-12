@@ -1,6 +1,6 @@
 """Step 3: units -> chunks of at most max_chars characters.
 
-build_chunks_with_elements, per unit:
+build_chunks, per unit:
 
     1. the context line: document title | headings | label – title   context_line
     2. pack the blocks into parts that fit the rest of the budget   pack
@@ -25,11 +25,11 @@ DEFAULT_MAX_CHARS = 4000
 DEFAULT_OVERLAP_CHARS = 400
 
 
-def build_chunks_with_elements(units: list[DraftUnit], metadata: dict,
-                               max_chars: int = DEFAULT_MAX_CHARS) -> list[tuple[Chunk, set[int]]]:
-    """Return chunks in document order with their input element positions for the pipeline trace.
+def build_chunks(units: list[DraftUnit], metadata: dict, max_chars: int = DEFAULT_MAX_CHARS, *,
+                 chunk_ids_by_element: list[list[str]] | None = None) -> list[Chunk]:
+    """Assign final unit keys and return chunks in document order.
 
-    Gives the units their final keys (unique_keys) on the way, so read unit.key only after this.
+    The verification viewer supplies a list per input element to collect its chunk IDs.
     """
     units = [unit for unit in units if unit.blocks]
     unique_keys(units)
@@ -44,7 +44,6 @@ def build_chunks_with_elements(units: list[DraftUnit], metadata: dict,
             text = render(blocks)
             embedding_text = f"{context}\n{text}"
             pages = set().union(*(block.pages for block in blocks))
-            elements = set().union(*(block.elements for block in blocks))
             chunk = Chunk(
                 chunk_id=f"{metadata['id']}#{unit.key}#part-{number:03d}",
                 document_id=metadata["id"],
@@ -65,7 +64,10 @@ def build_chunks_with_elements(units: list[DraftUnit], metadata: dict,
                 chunker_version=CHUNKER_VERSION,
                 text_hash=hashlib.sha256(embedding_text.encode("utf-8")).hexdigest(),
             )
-            chunks.append((chunk, elements))
+            chunks.append(chunk)
+            if chunk_ids_by_element is not None:
+                for position in set().union(*(block.elements for block in blocks)):
+                    chunk_ids_by_element[position].append(chunk.chunk_id)
     return chunks
 
 
