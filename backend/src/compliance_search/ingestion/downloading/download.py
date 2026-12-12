@@ -4,10 +4,9 @@ Since DEL-98 the nightly sync stores the PDFs and their metadata only in
 Supabase (Storage bucket ``documents`` and table ``documents``). There are two
 ways to get them back:
 
-- fetchActiveDocuments yields each active document with its PDF bytes and
-  writes nothing to disk. The nightly sync uses it through
-  ingestion/sync/update_chunks.py. It skips doc types the parser does not
-  support yet (SUPPORTED_DOC_TYPES).
+- The nightly sync calls loadActiveDocuments and checks indexing state
+  before downloading individual PDFs. fetchActiveDocuments is a separate
+  iterator that downloads every active, supported PDF.
 - saveDocumentsLocally, also run by this script, writes local files so that
   parsing/main.py and chunking/main.py can be run by hand, e.g. to inspect
   their output:

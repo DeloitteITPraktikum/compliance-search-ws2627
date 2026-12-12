@@ -39,7 +39,7 @@ Each module's docstring has the details.
 uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.sync.refresh_search_data
 ```
 
-**Locally, only the chunks:** for example after a change to the parser or chunker. The documents are not synced again.
+**Locally, only the chunks:** Check the active documents already in Supabase. The indexer skips unchanged documents with the expected chunk count. After changing parsing or chunking rules, bump `CHUNKER_VERSION` or pass `--force` for a one-off run. See [incremental synchronization](../../../../docs/reference/document-synchronization.md).
 
 ```bash
 uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.sync.update_chunks

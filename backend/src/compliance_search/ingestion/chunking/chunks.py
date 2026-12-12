@@ -24,7 +24,7 @@ from compliance_search.ingestion.chunking.units.draft import Block, DraftUnit
 from compliance_search.models import Chunk
 
 # Bump when the chunking rules change, so cached embeddings are rebuilt
-CHUNKER_VERSION = "3"
+CHUNKER_VERSION = "4"
 DEFAULT_MAX_CHARS = 4000
 DEFAULT_OVERLAP_CHARS = 400
 

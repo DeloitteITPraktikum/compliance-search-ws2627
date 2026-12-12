@@ -1,10 +1,10 @@
--- Tabelle chunks: ein Chunk pro Zeile (ein Artikel, Erwägungsgrund oder
--- Anhang bzw. ein Teil davon) mit seinem Embedding.
+-- Ausgangsschema der Tabelle chunks. Die Migration 20261209170100 ergänzt
+-- paragraph, module und chapter für Leitlinien und Rundschreiben.
 --
 -- Die Spalten entsprechen den Feldern von Chunk in
--- backend/src/compliance_search/processing/chunks.py, dazu kommt
+-- backend/src/compliance_search/models.py, dazu kommt
 -- embedding_vector. Beschrieben in docs/decisions/0011-database-schema.md.
--- Geschrieben wird die Tabelle von backend/src/compliance_search/index/store_chunks.py.
+-- Geschrieben wird die Tabelle von backend/src/compliance_search/ingestion/indexing/store_chunks.py.
 --
 -- Voraussetzung: die Tabelle documents existiert (Fremdschlüssel document_id).
 -- Stand: abgeglichen mit der Supabase-Datenbank am 03.12.2026.
@@ -13,7 +13,7 @@
 create extension if not exists vector with schema extensions;
 
 create table chunks (
-  -- "<document_id>#<unit_type>#<unit_number>#part-<n>"
+  -- "<document_id>#<unit key>#part-<n>"
   chunk_id text primary key,
 
   -- Dokument, aus dem der Chunk stammt; ein Dokument mit Chunks lässt sich
