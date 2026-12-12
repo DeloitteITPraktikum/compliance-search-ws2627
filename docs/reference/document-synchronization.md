@@ -86,12 +86,13 @@ not necessarily successful chunk processing.
 
 ## Deployment
 
-Apply the [fingerprint migration](../../db/migrations/20261209170000_add_indexed_fingerprint.sql)
-and the [chunk count migration](../../db/migrations/20261212120000_add_indexed_chunk_count.sql)
-before enabling the updated synchronization code.
+For an existing Supabase database with the original tables, run the missing migrations in order in the SQL Editor before starting the updated job. Keep existing tables and rows.
 
-The first run rechecks all active supported documents with a NULL count,
-including those with existing fingerprints. This also repairs stale citations.
+1. [Add the document fingerprint](../../db/migrations/20261209170000_add_indexed_fingerprint.sql).
+2. [Extend the chunk unit types](../../db/migrations/20261209170100_extend_chunk_unit_types.sql). The check now accepts guideline paragraphs, MaRisk modules and BAIT/VAIT chapters alongside articles, recitals and annexes.
+3. [Add the expected document chunk count](../../db/migrations/20261212120000_add_indexed_chunk_count.sql). This counts all chunks of one PDF. The separate `chunks.chunk_count` counts parts of one citable unit.
+
+The first version 4 run reprocesses supported active documents with older fingerprints or missing counts. It regenerates embeddings for older chunk versions. Leave existing version values intact so the job can detect them. No manual reset or `--force` is needed.
 
 Verify document coverage and confirm that a second run
 without changes skips previously processed documents.
