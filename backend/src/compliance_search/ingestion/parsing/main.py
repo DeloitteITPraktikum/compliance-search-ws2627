@@ -4,6 +4,7 @@ The nightly pipeline reads PDF bytes. The local command reads files from out/pdf
 """
 import json
 import time
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -17,17 +18,19 @@ from compliance_search.ingestion.run_report import (
     print_failure,
     print_start,
     print_summary,
+    record_failure,
 )
 
 
-def parseDocuments(documents: Iterable[DownloadedDocument]) -> Iterable[ParsedDocument]:
+def parseDocuments(
+    documents: Iterable[DownloadedDocument], failures: Counter[str] | None = None,
+) -> Iterable[ParsedDocument]:
     """Yield parsed documents, logging and skipping failed PDFs."""
     for document in documents:
         try:
             yield parseDocument(document)
         except Exception as error:  # noqa: BLE001 - report the document and go on with the next one
-            documentId = document.metadata.get("id", "<unknown>")
-            print(f"ERROR: could not parse {documentId}: {error}")
+            record_failure(failures, "parse", document.metadata.get("id", "<unknown>"), error)
 
 
 def parseDocument(document: DownloadedDocument) -> ParsedDocument:

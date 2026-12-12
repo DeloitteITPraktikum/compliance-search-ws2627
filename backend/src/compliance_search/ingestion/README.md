@@ -47,6 +47,12 @@ uv run --env-file setup/.env --project backend python -m compliance_search.inges
 
 Both run the pipeline in memory and write no local files. The doc types `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` (EBA guidelines) and `circular` (BaFin circulars: MaRisk, BAIT, VAIT) are parsed and chunked ([SUPPORTED_DOC_TYPES](models/document_types.py)); the others are skipped.
 
+### When a document fails
+
+During the four chunk update steps, both refresh commands log the ID of each failed document and continue with the others. After indexing, any failed download, parse, chunking or indexing operation makes the command exit with an error and a count for each affected stage. Unsupported document types are skipped without counting as failures.
+
+A PDF that fails before indexing keeps its stored chunks while the document remains active. A database write failure can leave partial changes. Errors affecting the whole run, such as a failure to load the document list, stop it immediately.
+
 ## Run the steps one by one
 
 To test a step and look at its output, run the steps by hand. Each step writes its result to `out/` and the next step reads it from there. Only the last step writes to the database.

@@ -6,6 +6,7 @@ saves all active PDFs and metadata for inspection under out/.
 import hashlib
 import json
 import sys
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -17,11 +18,14 @@ from compliance_search.clients.rest.database_api import createDatabaseSession, d
 from compliance_search.ingestion.local_output import METADATA_FOLDER, PDF_FOLDER
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.models.documents import DownloadedDocument
+from compliance_search.ingestion.run_report import record_failure
 
 DOCUMENTS_TABLE = "documents"
 
 
-def fetchActiveDocuments(session: requests.Session, supabaseUrl: str) -> Iterable[DownloadedDocument]:
+def fetchActiveDocuments(
+    session: requests.Session, supabaseUrl: str, failures: Counter[str] | None = None,
+) -> Iterable[DownloadedDocument]:
     """Yield supported documents with PDF bytes, logging and skipping failed downloads."""
     activeDocuments = loadActiveDocuments(session, supabaseUrl)
 
@@ -34,7 +38,7 @@ def fetchActiveDocuments(session: requests.Session, supabaseUrl: str) -> Iterabl
             pdfBytes = downloadPdf(session, supabaseUrl, metadata["id"])
             yield DownloadedDocument(metadata=metadata, pdf_bytes=pdfBytes)
         except Exception as error:
-            print(f"ERROR: could not download {metadata['id']}: {error}")
+            record_failure(failures, "download", metadata.get("id", "<unknown>"), error)
 
 
 def loadActiveDocuments(session: requests.Session, supabaseUrl: str) -> list[dict[str, Any]]:

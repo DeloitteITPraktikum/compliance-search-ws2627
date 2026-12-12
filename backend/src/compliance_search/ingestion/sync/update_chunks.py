@@ -7,6 +7,7 @@ live Supabase chunks table. See ingestion/README.md for the command.
 import json
 import os
 import sys
+from collections import Counter
 
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.database_api import createDatabaseSession
@@ -21,20 +22,23 @@ def updateChunks(
     supabaseApiKey: str,
     gatewayKey: str | None = None,
 ) -> dict[str, dict[str, int]]:
-    """Pass active PDFs through the four stages and return the indexing report."""
+    """Index usable documents, then fail the refresh if any document failed."""
     session = createDatabaseSession(supabaseApiKey)
     embeddingClient = createOpenAIClient(apiKey=gatewayKey)
 
-    documents = fetchActiveDocuments(session, supabaseUrl)
-    parsed = parseDocuments(documents)
-    chunks = chunkDocuments(parsed)
+    failures: Counter[str] = Counter()
+    documents = fetchActiveDocuments(session, supabaseUrl, failures)
+    parsed = parseDocuments(documents, failures)
+    chunks = chunkDocuments(parsed, failures)
     report = updateAllChunks(session, supabaseUrl, embeddingClient, chunks)
 
-    if report["documents_failed"]:
-        raise RuntimeError(
-            "Chunk update failed for one or more documents. "
-            "See the error messages above."
-        )
+    # Indexing consumes the upstream generators, so their counts are final only now.
+    failures["index"] = report["documents_failed"]
+    total = failures.total()
+    if total:
+        summary = ", ".join(f"{stage}={count}" for stage, count in failures.items() if count)
+        noun = "document" if total == 1 else "documents"
+        raise RuntimeError(f"Chunk update failed for {total} {noun} ({summary}).")
     return {"chunks": report}
 
 

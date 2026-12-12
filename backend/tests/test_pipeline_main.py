@@ -1,10 +1,14 @@
 """The nightly ingestion pipeline, using a small document and no external services."""
+from unittest.mock import Mock
+
 import pytest
 
-from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.chunking import main as chunking_main
+from compliance_search.ingestion.downloading import download
+from compliance_search.ingestion.indexing import store_chunks
+from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.parsing import main as parsing_main
-from compliance_search.ingestion.sync import update_chunks
+from compliance_search.ingestion.sync import refresh_search_data, update_chunks
 
 
 def element(text, label="text", page=1, marker=None):
@@ -95,29 +99,91 @@ def test_chunk_documents():
         chunking_main.chunkDocument(ParsedDocument(metadata=METADATA, elements=ELEMENTS[:2]))
 
 
-def test_update_chunks_passes_parsed_document_to_indexing(monkeypatch):
-    document = DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF")
-    monkeypatch.setattr(update_chunks, "createDatabaseSession", lambda key: "session")
-    monkeypatch.setattr(update_chunks, "createOpenAIClient", lambda apiKey: "client")
-    monkeypatch.setattr(update_chunks, "fetchActiveDocuments", lambda session, url: [document])
-    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf: ELEMENTS)
-
-    def index(session, url, client, chunks):
-        assert (session, url, client) == ("session", "https://example.test", "client")
-        assert [chunk.label for chunk in chunks] == ["Recital 1", "Article 1"]
-        return {"documents_failed": 0, "chunks_stored": 2}
-
-    monkeypatch.setattr(update_chunks, "updateAllChunks", index)
-    report = update_chunks.updateChunks("https://example.test", "database-key", "gateway-key")
-
-    assert report == {"chunks": {"documents_failed": 0, "chunks_stored": 2}}
-
-
-def test_update_chunks_fails_when_indexing_reports_a_failure(monkeypatch):
+@pytest.fixture
+def pipeline(monkeypatch):
+    """Run all four stages, substituting only the external services and PDF parser."""
+    rows = [METADATA]
     monkeypatch.setattr(update_chunks, "createDatabaseSession", lambda key: None)
     monkeypatch.setattr(update_chunks, "createOpenAIClient", lambda apiKey: None)
-    monkeypatch.setattr(update_chunks, "fetchActiveDocuments", lambda session, url: [])
-    monkeypatch.setattr(update_chunks, "updateAllChunks", lambda *args: {"documents_failed": 1})
+    monkeypatch.setattr(download, "loadActiveDocuments", lambda *_: rows)
+    monkeypatch.setattr(download, "downloadPdf", lambda session, url, doc_id: doc_id.encode())
+    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf: ELEMENTS)
+    monkeypatch.setattr(store_chunks, "loadDocumentStatuses", lambda *_: {row["id"]: "active" for row in rows})
+    monkeypatch.setattr(store_chunks, "loadStoredChunks", lambda *_: {})
+    monkeypatch.setattr(store_chunks, "createEmbeddings", lambda client, texts: [[0.1] for _ in texts])
+    insert, delete = Mock(), Mock()
+    monkeypatch.setattr(store_chunks, "insertTableRow", insert)
+    monkeypatch.setattr(store_chunks, "deleteTableRow", delete)
+    return rows, insert, delete
 
-    with pytest.raises(RuntimeError, match="Chunk update failed"):
+
+def test_update_chunks_skips_unsupported_types_without_failing(pipeline):
+    rows, insert, _ = pipeline
+    rows.insert(0, {"id": "OTHER", "doc_type": "unsupported"})
+
+    report = update_chunks.updateChunks("https://example.test", "database-key", "gateway-key")
+
+    assert [call.args[3]["label"] for call in insert.call_args_list] == ["Recital 1", "Article 1"]
+    assert report["chunks"]["documents_failed"] == 0
+    assert report["chunks"]["chunks_stored"] == 2
+
+
+@pytest.mark.parametrize("stage", ["download", "parse", "chunk"])
+def test_failed_document_is_reported_after_indexing_the_next_one(stage, pipeline, monkeypatch, capsys):
+    rows, insert, delete = pipeline
+    rows.insert(0, {**METADATA, "id": "BROKEN"})
+    stored = {"previous": {"document_id": "BROKEN", "text_hash": "old"}}
+    monkeypatch.setattr(store_chunks, "loadStoredChunks", lambda *_: stored)
+
+    if stage == "download":
+        monkeypatch.setattr(download, "downloadPdf", Mock(side_effect=[OSError("offline"), b"good"]))
+    elif stage == "parse":
+        monkeypatch.setattr(parsing_main, "parse_pdf_bytes", Mock(side_effect=[ValueError("bad PDF"), ELEMENTS]))
+    else:
+        monkeypatch.setattr(parsing_main, "parse_pdf_bytes", Mock(side_effect=[ELEMENTS[:2], ELEMENTS]))
+
+    with pytest.raises(RuntimeError, match=f"{stage}=1"):
+        update_chunks.updateChunks("https://example.test", "database-key")
+
+    assert f"could not {stage} BROKEN" in capsys.readouterr().out
+    assert [call.args[3]["document_id"] for call in insert.call_args_list] == [METADATA["id"]] * 2
+    delete.assert_not_called()
+
+
+def test_chunk_command_counts_failures_from_all_stages(pipeline, monkeypatch, capsys):
+    rows, insert, _ = pipeline
+    rows.extend({**METADATA, "id": doc_id} for doc_id in ["BAD_PDF", "NO_UNITS", "DB_ERROR"])
+    monkeypatch.setattr(download, "downloadPdf", Mock(side_effect=[OSError("offline"), b"a", b"b", b"c"]))
+    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", Mock(side_effect=[[], ELEMENTS[:2], ELEMENTS]))
+    insert.side_effect = RuntimeError("write failed")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.test")
+    monkeypatch.setenv("SUPABASE_API_KEY", "database-key")
+
+    assert update_chunks.main() == 1
+    output = capsys.readouterr().out
+    assert "Chunk update failed for 4 documents" in output
+    for stage in ("download", "parse", "chunk", "index"):
+        assert f"{stage}=1" in output
+
+
+def test_nightly_refresh_fails_even_when_no_download_succeeds(pipeline, monkeypatch):
+    rows, insert, delete = pipeline
+    rows.append({**METADATA, "id": "ALSO_BROKEN"})
+    monkeypatch.setenv("GATEWAY_KEY", "gateway-key")
+    monkeypatch.setenv("SUPABASE_API_KEY", "database-key")
+    monkeypatch.setattr(refresh_search_data, "syncDocuments", lambda *_: {})
+    monkeypatch.setattr(download, "downloadPdf", Mock(side_effect=OSError("offline")))
+
+    with pytest.raises(RuntimeError, match="download=2"):
+        refresh_search_data.refreshSearchData()
+
+    insert.assert_not_called()
+    delete.assert_not_called()
+
+
+def test_indexing_failure_alone_fails_the_refresh(pipeline):
+    _, insert, _ = pipeline
+    insert.side_effect = RuntimeError("write failed")
+
+    with pytest.raises(RuntimeError, match="index=1"):
         update_chunks.updateChunks("https://example.test", "database-key")

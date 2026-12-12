@@ -23,13 +23,23 @@ from compliance_search.ingestion.run_report import (
     print_failure,
     print_summary,
     progress,
+    record_failure,
 )
 
 
-def chunkDocuments(documents: Iterable[ParsedDocument]) -> Iterable[Chunk]:
-    """Create chunks for multiple parsed documents."""
+def chunkDocuments(
+    documents: Iterable[ParsedDocument], failures: Counter[str] | None = None,
+) -> Iterable[Chunk]:
+    """Skip a failed document during a refresh. Standalone callers still receive the error."""
     for document in documents:
-        yield from chunkDocument(document)
+        try:
+            chunks = chunkDocument(document)
+        except Exception as error:
+            if failures is None:
+                raise
+            record_failure(failures, "chunk", document.metadata.get("id", "<unknown>"), error)
+            continue
+        yield from chunks
 
 
 def chunkDocument(document: ParsedDocument) -> list[Chunk]:

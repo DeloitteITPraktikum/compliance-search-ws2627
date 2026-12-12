@@ -75,7 +75,7 @@ def updateAllChunks(
             result = updateDocument(session, supabaseUrl, embeddingClient, documentId, documentChunks, stored)
         except Exception as error:
             report["documents_failed"] += 1
-            print(f"ERROR: could not update {documentId}, its old chunks are kept: {error}")
+            print(f"ERROR: could not update {documentId}: {error}")
             continue
         if result["stored"] or result["removed"]:
             report["documents_updated"] += 1
