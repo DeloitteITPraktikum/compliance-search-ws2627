@@ -1,26 +1,7 @@
-"""Download the active documents from Supabase for parsing and chunking (DEL-102).
+"""Load active documents from Supabase Storage and the documents table.
 
-Since DEL-98 the nightly sync stores the PDFs and their metadata only in
-Supabase (Storage bucket ``documents`` and table ``documents``). There are two
-ways to get them back:
-
-- fetchActiveDocuments yields each active document with its PDF bytes and
-  writes nothing to disk. The nightly sync uses it through
-  ingestion/sync/update_chunks.py. It skips doc types the parser does not
-  support yet (SUPPORTED_DOC_TYPES).
-- saveDocumentsLocally, also run by this script, writes local files so that
-  parsing/main.py and chunking/main.py can be run by hand, e.g. to inspect
-  their output:
-
-      out/pdfs/<doc_type>/<id>.pdf   the PDF from Supabase Storage
-      out/metadata/<id>.json         the row from the table documents
-
-  PDFs of documents that are no longer active are removed from out/pdfs/,
-  so they are not parsed again. The folders are set in ingestion/local_output.py.
-
-    uv run --env-file setup/.env --project backend python backend/src/compliance_search/ingestion/downloading/download.py
-
-Needs SUPABASE_URL and SUPABASE_API_KEY.
+The nightly pipeline downloads supported types in memory. The local command
+saves all active PDFs and metadata for inspection under out/.
 """
 import hashlib
 import json
@@ -40,9 +21,28 @@ from compliance_search.ingestion.models.documents import DownloadedDocument
 DOCUMENTS_TABLE = "documents"
 
 
+def fetchActiveDocuments(session: requests.Session, supabaseUrl: str) -> Iterable[DownloadedDocument]:
+    """Yield supported documents with PDF bytes, logging and skipping failed downloads."""
+    activeDocuments = loadActiveDocuments(session, supabaseUrl)
+
+    for metadata in activeDocuments:
+        documentType = metadata.get("doc_type")
+        if documentType not in SUPPORTED_DOC_TYPES:
+            print(f"WARNING: skipping unsupported document type {documentType} for {metadata['id']}")
+            continue
+        try:
+            pdfBytes = downloadPdf(session, supabaseUrl, metadata["id"])
+            yield DownloadedDocument(metadata=metadata, pdf_bytes=pdfBytes)
+        except Exception as error:
+            print(f"ERROR: could not download {metadata['id']}: {error}")
+
+
 def loadActiveDocuments(session: requests.Session, supabaseUrl: str) -> list[dict[str, Any]]:
     """Return all active document rows from Supabase."""
     return loadAllRows(session, supabaseUrl, DOCUMENTS_TABLE, filters={"status": "eq.active"})
+
+
+# Local command: save PDFs and metadata under out/.
 
 
 def pdfPath(document: dict[str, Any]) -> Path:
@@ -58,14 +58,7 @@ def isUpToDate(path: Path, sha256: str | None) -> bool:
 
 
 def removeInactivePdfs(activeIds: set[str]) -> list[str]:
-    """Delete local PDFs in out/pdfs/ whose document is no longer active.
-
-    Args:
-        activeIds: IDs of all active documents.
-
-    Returns:
-        The IDs of the removed PDFs.
-    """
+    """Delete PDFs for inactive documents and return their IDs."""
     removed = []
     for path in PDF_FOLDER.rglob("*.pdf"):
         if path.stem not in activeIds:
@@ -75,15 +68,7 @@ def removeInactivePdfs(activeIds: set[str]) -> list[str]:
 
 
 def saveDocumentsLocally(session: requests.Session, supabaseUrl: str) -> dict[str, int]:
-    """Write the PDF and the metadata of every active document to the local folders.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Supabase project URL.
-
-    Returns:
-        Counts of downloaded, unchanged, removed and failed documents.
-    """
+    """Refresh local metadata and download only PDFs missing or changed on disk."""
     documents = loadActiveDocuments(session, supabaseUrl)
     removed = removeInactivePdfs({document["id"] for document in documents})
 
@@ -113,30 +98,6 @@ def saveDocumentsLocally(session: requests.Session, supabaseUrl: str) -> dict[st
         "removed": len(removed),
         "failed": failed,
     }
-
-
-def fetchActiveDocuments(session: requests.Session, supabaseUrl: str) -> Iterable[DownloadedDocument]:
-    """Yield every active document of a supported doc type with its PDF bytes, without writing to disk.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Supabase project URL.
-
-    Yields:
-        DownloadedDocument containing metadata and PDF bytes.
-    """
-    activeDocuments = loadActiveDocuments(session, supabaseUrl)
-
-    for metadata in activeDocuments:
-        documentType = metadata.get("doc_type")
-        if documentType not in SUPPORTED_DOC_TYPES:
-            print(f"WARNING: skipping unsupported document type {documentType} for {metadata['id']}")
-            continue
-        try:
-            pdfBytes = downloadPdf(session, supabaseUrl, metadata["id"])
-            yield DownloadedDocument(metadata=metadata, pdf_bytes=pdfBytes)
-        except Exception as error:
-            print(f"ERROR: could not download {metadata['id']}: {error}")
 
 
 def main() -> int:

@@ -1,22 +1,22 @@
 # Ingestion pipeline
 
-The ingestion pipeline turns the regulation PDFs into searchable chunks with embeddings in Supabase. The query side (`compliance_search/query/`) searches those chunks.
+The nightly job starts in [refreshSearchData()](sync/refresh_search_data.py). It synchronizes document metadata and PDFs, then calls [updateChunks()](sync/update_chunks.py) to turn active PDFs into searchable passages in Supabase.
 
 ```
 download ──► parse ──► chunk ──► index
 ```
 
-| Folder | Step |
+| Entry point or folder | Step |
 |---|---|
-| `downloading/` | Load the active documents and their PDFs from Supabase |
-| `parsing/` | Parse each PDF with Docling into elements in reading order |
-| `chunking/` | Cut the elements into chunks (one per article, recital or annex unit) |
-| `indexing/` | Embed the chunks and store them in the Supabase table `chunks` |
+| [fetchActiveDocuments()](downloading/download.py) | Load active, supported documents and their PDFs from Supabase |
+| [parseDocuments()](parsing/main.py) | Parse each PDF with Docling into elements in reading order |
+| [chunkDocuments()](chunking/main.py) | Split citable units such as articles and recitals into one or more chunks |
+| [updateAllChunks()](indexing/store_chunks.py) | Embed new or changed chunks and remove obsolete rows from Supabase |
 | `verification/` | Check the chunks and compare them with the PDF by eye. Not a pipeline step: nothing here changes the data |
 | `sync/` | The nightly job: sync the documents from the document API, then run the four steps in memory |
 | `models/` | Data models of the pipeline. `Chunk` is shared with the query side and lives in `compliance_search/models.py` |
 
-Each module's docstring has the details.
+For each step, the nightly job calls the first function in the module. The local command and its file helpers are grouped at the bottom.
 
 ## Before you start
 

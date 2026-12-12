@@ -1,9 +1,10 @@
-"""parsing/main.py and chunking/main.py: the in-memory pipeline of the nightly sync."""
+"""The nightly ingestion pipeline, using a small document and no external services."""
 import pytest
 
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.chunking import main as chunking_main
 from compliance_search.ingestion.parsing import main as parsing_main
+from compliance_search.ingestion.sync import update_chunks
 
 
 def element(text, label="text", page=1, marker=None):
@@ -92,3 +93,31 @@ def test_chunk_documents():
     assert [chunk.document_id for chunk in chunks] == ["32025R0301_EN"] * 2 + ["32025R0301_DE"] * 2
     with pytest.raises(ValueError, match="no recitals, articles, annexes, guideline paragraphs or circular"):
         chunking_main.chunkDocument(ParsedDocument(metadata=METADATA, elements=ELEMENTS[:2]))
+
+
+def test_update_chunks_passes_parsed_document_to_indexing(monkeypatch):
+    document = DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF")
+    monkeypatch.setattr(update_chunks, "createDatabaseSession", lambda key: "session")
+    monkeypatch.setattr(update_chunks, "createOpenAIClient", lambda apiKey: "client")
+    monkeypatch.setattr(update_chunks, "fetchActiveDocuments", lambda session, url: [document])
+    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf: ELEMENTS)
+
+    def index(session, url, client, chunks):
+        assert (session, url, client) == ("session", "https://example.test", "client")
+        assert [chunk.label for chunk in chunks] == ["Recital 1", "Article 1"]
+        return {"documents_failed": 0, "chunks_stored": 2}
+
+    monkeypatch.setattr(update_chunks, "updateAllChunks", index)
+    report = update_chunks.updateChunks("https://example.test", "database-key", "gateway-key")
+
+    assert report == {"chunks": {"documents_failed": 0, "chunks_stored": 2}}
+
+
+def test_update_chunks_fails_when_indexing_reports_a_failure(monkeypatch):
+    monkeypatch.setattr(update_chunks, "createDatabaseSession", lambda key: None)
+    monkeypatch.setattr(update_chunks, "createOpenAIClient", lambda apiKey: None)
+    monkeypatch.setattr(update_chunks, "fetchActiveDocuments", lambda session, url: [])
+    monkeypatch.setattr(update_chunks, "updateAllChunks", lambda *args: {"documents_failed": 1})
+
+    with pytest.raises(RuntimeError, match="Chunk update failed"):
+        update_chunks.updateChunks("https://example.test", "database-key")

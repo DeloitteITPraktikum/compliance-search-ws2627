@@ -1,17 +1,7 @@
-"""Chunk Docling-parsed documents: elements -> chunks.
+"""Turn parsed elements into citable chunks using the rules in chunker.py.
 
-The nightly sync chunks in memory with chunkDocuments
-(ingestion/sync/update_chunks.py). Run by hand, main() reads every
-out/parsed/docling/<doc_type>/<id>/elements.jsonl (written by parsing/main.py)
-and writes out/chunks/<id>Chunks.jsonl. The document metadata comes from
-out/metadata/<id>.json (written by ingestion/downloading/download.py) if it exists,
-otherwise from the document header.
-
-Each recital, article, annex, guideline paragraph, circular module and chapter
-unit becomes one or more chunks
-(chunker.py: chunk_elements, which describes the steps).
-
-    uv run --project backend python -m compliance_search.ingestion.chunking.main
+Both the nightly pipeline and the local command use chunkDocument. Metadata
+from the document API takes precedence over values inferred from the header.
 """
 import json
 from collections import Counter
@@ -35,14 +25,11 @@ from compliance_search.ingestion.run_report import (
     progress,
 )
 
-PARSED_DOCLING_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl, written by parsing/main.py
-OUTPUT_FOLDER = CHUNKS_FOLDER
 
-
-def document_metadata(document_id: str, elements: list[dict], metadata: dict) -> dict:
-    """The metadata from the header of the document, overridden by the given (API) metadata."""
-    inferred = infer_metadata(document_id, elements, metadata.get("doc_type"))
-    return {**inferred, **{key: value for key, value in metadata.items() if value is not None}}
+def chunkDocuments(documents: Iterable[ParsedDocument]) -> Iterable[Chunk]:
+    """Create chunks for multiple parsed documents."""
+    for document in documents:
+        yield from chunkDocument(document)
 
 
 def chunkDocument(document: ParsedDocument) -> list[Chunk]:
@@ -55,10 +42,16 @@ def chunkDocument(document: ParsedDocument) -> list[Chunk]:
     return chunks
 
 
-def chunkDocuments(documents: Iterable[ParsedDocument]) -> Iterable[Chunk]:
-    """Create chunks for multiple parsed documents."""
-    for document in documents:
-        yield from chunkDocument(document)
+def document_metadata(document_id: str, elements: list[dict], metadata: dict) -> dict:
+    """The metadata from the header of the document, overridden by the given (API) metadata."""
+    inferred = infer_metadata(document_id, elements, metadata.get("doc_type"))
+    return {**inferred, **{key: value for key, value in metadata.items() if value is not None}}
+
+
+# Local command: read elements.jsonl and save chunks under out/chunks/.
+
+PARSED_DOCLING_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl, written by parsing/main.py
+OUTPUT_FOLDER = CHUNKS_FOLDER
 
 
 def chunks_path(document_id: str) -> Path:

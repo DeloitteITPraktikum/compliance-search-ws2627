@@ -1,11 +1,6 @@
-"""Parse PDFs with Docling: PDF -> elements in reading order.
+"""Parse PDFs with Docling into elements in reading order.
 
-The nightly sync parses in memory with parseDocuments (ingestion/sync/update_chunks.py).
-Run by hand, main() reads out/pdfs/<doc_type>/<id>.pdf (written by
-ingestion/downloading/download.py) and writes
-out/parsed/docling/<doc_type>/<id>/elements.jsonl, which chunking/main.py reads:
-
-    uv run --project backend python -m compliance_search.ingestion.parsing.main
+The nightly pipeline reads PDF bytes. The local command reads files from out/pdfs/.
 """
 import json
 import time
@@ -24,6 +19,27 @@ from compliance_search.ingestion.run_report import (
     print_summary,
 )
 
+
+def parseDocuments(documents: Iterable[DownloadedDocument]) -> Iterable[ParsedDocument]:
+    """Yield parsed documents, logging and skipping failed PDFs."""
+    for document in documents:
+        try:
+            yield parseDocument(document)
+        except Exception as error:  # noqa: BLE001 - report the document and go on with the next one
+            documentId = document.metadata.get("id", "<unknown>")
+            print(f"ERROR: could not parse {documentId}: {error}")
+
+
+def parseDocument(document: DownloadedDocument) -> ParsedDocument:
+    """Parse a downloaded document completely in memory."""
+    elements = parse_pdf_bytes(document.pdf_bytes)
+    if not elements:
+        raise ValueError("Docling found no text")
+    return ParsedDocument(metadata=document.metadata, elements=elements)
+
+
+# Local command: write one elements.jsonl per PDF.
+
 SOURCE_ROOT = PDF_FOLDER
 OUTPUT_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl
 
@@ -39,24 +55,6 @@ def write_elements(elements: list[dict], out_path: Path) -> None:
     with out_path.open("w", encoding="utf-8") as f:
         for el in elements:
             f.write(json.dumps(el, ensure_ascii=False) + "\n")
-
-
-def parseDocument(document: DownloadedDocument) -> ParsedDocument:
-    """Parse a downloaded document completely in memory."""
-    elements = parse_pdf_bytes(document.pdf_bytes)
-    if not elements:
-        raise ValueError("Docling found no text")
-    return ParsedDocument(metadata=document.metadata, elements=elements)
-
-
-def parseDocuments(documents: Iterable[DownloadedDocument]) -> Iterable[ParsedDocument]:
-    """Parse downloaded documents and yield the parsed results; a failing document is reported and skipped."""
-    for document in documents:
-        try:
-            yield parseDocument(document)
-        except Exception as error:  # noqa: BLE001 - report the document and go on with the next one
-            documentId = document.metadata.get("id", "<unknown>")
-            print(f"ERROR: could not parse {documentId}: {error}")
 
 
 def main() -> None:
