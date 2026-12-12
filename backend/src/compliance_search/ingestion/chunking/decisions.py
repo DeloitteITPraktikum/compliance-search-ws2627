@@ -208,8 +208,8 @@ DECISIONS: dict[str, Decision] = {
         "of the units and can change between versions of a document."),
     "block_cut": Decision(
         "heuristic", "3 chunks",
-        "One paragraph or table row is longer than a chunk: it is cut at sentence ends, with an "
-        "overlap of 400 characters between the pieces."),
+        "A long paragraph or table row was split, preferably at a sentence boundary. "
+        "Each new piece repeats up to 400 characters, at most half the preceding piece."),
 }
 
 # position -> names of the decisions that fired on that element, while recording() runs

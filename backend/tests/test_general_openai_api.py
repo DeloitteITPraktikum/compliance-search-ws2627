@@ -4,11 +4,11 @@ import openai
 import pytest
 from openai import OpenAI
 
-from compliance_search.clients.openai.embedding_api import createEmbedding
+from compliance_search.clients.openai.embedding_api import create_embedding
 from compliance_search.clients.openai.general_openai_api import (
     OpenAITimeoutError,
-    createOpenAIClient,
-    runOpenAIRequest,
+    create_openai_client,
+    run_openai_request,
 )
 
 
@@ -16,7 +16,7 @@ def test_create_openai_client_uses_gateway_defaults(monkeypatch):
     monkeypatch.setenv("GATEWAY_KEY", "test-key")
     monkeypatch.setenv("GATEWAY_URL", "https://gateway.example.test/v1")
 
-    client = createOpenAIClient(timeout=12, maxRetries=3)
+    client = create_openai_client(timeout=12, maxRetries=3)
     try:
         assert str(client.base_url) == "https://gateway.example.test/v1/"
         assert client.timeout == 12
@@ -29,7 +29,7 @@ def test_create_openai_client_uses_shared_timeout_default(monkeypatch):
     monkeypatch.setenv("GATEWAY_KEY", "test-key")
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "45")
 
-    client = createOpenAIClient()
+    client = create_openai_client()
     try:
         assert client.timeout == 45
     finally:
@@ -40,7 +40,7 @@ def test_create_openai_client_uses_default_timeout_when_not_configured(monkeypat
     monkeypatch.setenv("GATEWAY_KEY", "test-key")
     monkeypatch.delenv("LLM_TIMEOUT_SECONDS", raising=False)
 
-    client = createOpenAIClient()
+    client = create_openai_client()
     try:
         assert client.timeout == 60
     finally:
@@ -60,7 +60,7 @@ def test_run_openai_request_translates_sdk_timeout(monkeypatch):
     )
     try:
         with pytest.raises(OpenAITimeoutError):
-            runOpenAIRequest(
+            run_openai_request(
                 client,
                 "test-model",
                 lambda: client.embeddings.create(model="test-model", input=["test"]),
@@ -78,6 +78,6 @@ def test_embedding_request_uses_general_openai_error_handling(monkeypatch):
     )
     try:
         with pytest.raises(OpenAITimeoutError):
-            createEmbedding(client, "test")
+            create_embedding(client, "test")
     finally:
         client.close()

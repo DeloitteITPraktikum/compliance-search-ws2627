@@ -1,6 +1,6 @@
 """Check the chunk files in out/chunks/ before they are embedded and stored.
 
-Run it after chunking/main.py, from the backend folder:
+Run it after chunking/chunk_documents.py, from the backend folder:
 
     .venv/bin/python -m compliance_search.ingestion.verification.check_chunks
 
@@ -74,7 +74,7 @@ def main() -> None:
     chunk_files = sorted(CHUNKS_FOLDER.glob("*Chunks.jsonl"))
     print(f"Checking {len(chunk_files)} chunk files in {CHUNKS_FOLDER.relative_to(REPOSITORY_ROOT)}")
     if not chunk_files:
-        print("No chunk files found: run chunking/main.py first.")
+        print("No chunk files found. Run python -m compliance_search.ingestion.chunking.chunk_documents first.")
         sys.exit(1)
 
     all_chunks = []

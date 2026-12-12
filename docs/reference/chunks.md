@@ -4,13 +4,15 @@ The output of the chunker and the input of embedding and storage. One chunk is o
 
 Documents of doc_type `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` and `circular` are chunked. How the chunker works: [ingestion README](../../backend/src/compliance_search/ingestion/README.md#how-parsing-and-chunking-work).
 
+The 4,000-character limit includes the context line and any repeated table header. If the header leaves no room for row text, chunking fails for that document. When a single paragraph or row needs several pieces, each piece can repeat up to 400 characters from the previous one, capped at half its length.
+
 ## Run it
 
-From `backend/`, after the parser:
+From `backend/`, after downloading the PDFs:
 
 ```sh
-uv run python -m compliance_search.ingestion.parsing.main
-uv run python -m compliance_search.ingestion.chunking.main
+uv run python -m compliance_search.ingestion.parsing.parse_documents
+uv run python -m compliance_search.ingestion.chunking.chunk_documents
 ```
 
 The nightly sync chunks in memory and writes no files. Run by hand, the parser writes `out/parsed/docling/<doc_type>/<document_id>/elements.jsonl` (Docling), and the chunker reads it together with `out/metadata/<document_id>.json` (if present), and writes `out/chunks/<document_id>Chunks.jsonl`, one chunk per line. `out/` is not in git.
@@ -35,7 +37,7 @@ Defined in `backend/src/compliance_search/models.py`.
 | `page_start`, `page_end` | `2`, `3` | PDF pages the unit covers |
 | `text` | `The initial notification shall …` | The unit's text without its number and title. Tables are Markdown tables. Use it for quotes |
 | `embedding_text` | `<context line>\n<text>` | The input for the embedding. The context line is document title, headings and `<label> – <title>`, joined with ` \| ` |
-| `chunker_version` | `3` | Rises when the chunking rules change |
+| `chunker_version` | `4` | Rises when the chunking rules change |
 | `text_hash` | `3f1c…` | SHA-256 of `embedding_text`. Key for the embedding cache |
 
 ## What is not chunked

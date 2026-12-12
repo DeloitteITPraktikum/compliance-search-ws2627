@@ -26,7 +26,7 @@ Each document gets a cache folder out/verify/<id>/:
 
 The Docling parser (parsing/parser.py) is slow, so its elements are kept
 in out/parsed/docling/<doc_type>/<id>/elements.jsonl. Chunking (chunking/chunker.py)
-runs again on every load, so chunker changes show up without Re-run. Re-run
+runs again on every load. Only elements with a matching source.sha256 are reused. Re-run
 (force=true) also downloads, parses with Docling and renders again.
 """
 from __future__ import annotations
@@ -49,7 +49,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
 from compliance_search.ingestion.chunking.chunker import PipelineTrace, trace_elements
-from compliance_search.ingestion.local_output import LOCAL_OUTPUT, PARSED_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.downloading.download import is_up_to_date, load_active_documents
+from compliance_search.ingestion.local_output import LOCAL_OUTPUT, PARSED_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
+from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.verification.verify_viewer import (
     build_viewer_payload,
     page_filename,
@@ -61,10 +63,6 @@ ENV_FILE = REPOSITORY_ROOT / "setup" / ".env"
 VERIFY_ROOT = LOCAL_OUTPUT / "verify"
 DOCLING_ROOT = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl
 
-# The doc types the Docling pipeline (chunking/chunker.py) supports, the only ones listed
-PIPELINE_DOC_TYPES = (
-    "regulation", "delegated_regulation", "implementing_regulation", "consolidated", "guideline", "circular",
-)
 DOCUMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 LIST_TTL_SECONDS = 300
 
@@ -110,38 +108,36 @@ class DocumentSource:
 
 
 def supabase_source(url: str, key: str) -> DocumentSource:
-    from compliance_search.clients.rest.database_api import downloadPdf
-    from compliance_search.clients.rest.general_rest_api import startSession
-    from compliance_search.ingestion.downloading.download import loadActiveDocuments
+    from compliance_search.clients.rest.database_api import create_database_session, download_pdf
 
-    session = startSession(key, headers={"apikey": key})
-    return DocumentSource("supabase", lambda: loadActiveDocuments(session, url),
-                          lambda document_id: downloadPdf(session, url, document_id))
+    session = create_database_session(key)
+    return DocumentSource("supabase", lambda: load_active_documents(session, url),
+                          lambda document_id: download_pdf(session, url, document_id))
 
 
 def document_api_source(url: str, key: str) -> DocumentSource:
-    from compliance_search.clients.rest.document_api import downloadDocuments, listDocuments
-    from compliance_search.clients.rest.general_rest_api import startSession
+    from compliance_search.clients.rest.document_api import download_documents, list_documents
+    from compliance_search.clients.rest.general_rest_api import start_session
 
-    session = startSession(key)
+    session = start_session(key)
     url = url.rstrip("/")
 
     def active() -> list[dict[str, Any]]:
-        result = listDocuments(session, url)
+        result = list_documents(session, url)
         rows = result.get("documents", []) if isinstance(result, dict) else result
         return [row for row in rows if row.get("status") == "active"]
 
-    return DocumentSource("document_api", active, lambda document_id: downloadDocuments(session, url, document_id))
+    return DocumentSource("document_api", active, lambda document_id: download_documents(session, url, document_id))
 
 
 def source_from_env() -> DocumentSource | None:
     """Supabase if SUPABASE_API_KEY is set, else the document API if GATEWAY_KEY or KEY is set."""
-    from compliance_search.clients.clients_config import loadDatabaseApiSettings, loadDocumentApiSettings
+    from compliance_search.clients.clients_config import load_database_api_settings, load_document_api_settings
 
-    database = loadDatabaseApiSettings()
+    database = load_database_api_settings()
     if database.supabaseApiKey:
         return supabase_source(database.supabaseUrl, database.supabaseApiKey)
-    documents = loadDocumentApiSettings()
+    documents = load_document_api_settings()
     key = documents.gatewayKey or os.environ.get("KEY")
     if key:
         return document_api_source(documents.docsUrl, key)
@@ -153,7 +149,7 @@ def source_from_env() -> DocumentSource | None:
 def supported_documents(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Active rows of a doc type with a pipeline, sorted by doc type, then id."""
     kept = [row for row in rows
-            if row.get("status") == "active" and row.get("doc_type") in PIPELINE_DOC_TYPES and row.get("id")]
+            if row.get("status") == "active" and row.get("doc_type") in SUPPORTED_DOC_TYPES and row.get("id")]
     return sorted(kept, key=lambda row: (row["doc_type"], row["id"]))
 
 
@@ -161,9 +157,12 @@ def cache_dir(cache_root: Path, document_id: str) -> Path:
     return cache_root / document_id
 
 
-def is_cached(cache_root: Path, document_id: str) -> bool:
+def is_cached(cache_root: Path, document_id: str, expected_hash: str | None) -> bool:
     folder = cache_dir(cache_root, document_id)
-    return (folder / "chunks.jsonl").is_file() and (folder / "meta.json").is_file()
+    meta = read_json(folder / "meta.json")
+    if not meta or (expected_hash and meta.get("sha256") != expected_hash):
+        return False
+    return (folder / "chunks.jsonl").is_file()
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -178,17 +177,21 @@ def docling_elements_path(document: dict[str, Any], docling_root: Path | None = 
     return (docling_root or DOCLING_ROOT) / document["doc_type"] / document["id"] / "elements.jsonl"
 
 
-def run_docling(document: dict[str, Any], pdf_path: Path, force: bool) -> PipelineTrace:
+def run_docling(document: dict[str, Any], pdf_path: Path, pdf_hash: str, force: bool) -> PipelineTrace:
     """Docling elements (parsed once, then kept) + the chunker, traced: the chunks and what each step did."""
-    from compliance_search.ingestion.chunking.main import document_metadata, read_elements
+    from compliance_search.ingestion.chunking.chunk_documents import document_metadata, read_elements
 
     elements_path = docling_elements_path(document)
-    if force or not elements_path.is_file():
-        from compliance_search.ingestion.parsing.main import write_elements
+    source_hash = elements_path.with_name(SOURCE_HASH_FILE)
+    if (not force and elements_path.is_file() and source_hash.is_file()
+            and source_hash.read_text(encoding="ascii") == pdf_hash):
+        elements = read_elements(elements_path)
+    else:
+        from compliance_search.ingestion.parsing.parse_documents import write_elements
         from compliance_search.ingestion.parsing.parser import parse_pdf
 
-        write_elements(parse_pdf(pdf_path), elements_path)
-    elements = read_elements(elements_path)
+        elements = parse_pdf(pdf_path)
+        write_elements(elements, elements_path, pdf_hash)
     return trace_elements(elements, document_metadata(document["id"], elements, document))
 
 
@@ -208,21 +211,19 @@ def process_document(source: DocumentSource, document: dict[str, Any], cache_roo
 
     # 1. download, unless the cached PDF still has the expected hash
     step = time.perf_counter()
-    expected = document.get("sha256")
-    pdf_bytes = pdf_path.read_bytes() if pdf_path.is_file() and not force else b""
-    if pdf_bytes and expected and hashlib.sha256(pdf_bytes).hexdigest() != expected:
-        pdf_bytes = b""
-    fresh_pdf = not pdf_bytes
+    pdf_hash = document.get("sha256")
+    fresh_pdf = force or not is_up_to_date(pdf_path, pdf_hash)
     if fresh_pdf:
         pdf_bytes = source.download(document_id)
         if not pdf_bytes.startswith(b"%PDF"):
             raise DownloadError(f"{document_id}: the download is not a PDF")
+        pdf_hash = hashlib.sha256(pdf_bytes).hexdigest()
         pdf_path.write_bytes(pdf_bytes)
     download_s = time.perf_counter() - step
 
     # 2. parse (once, kept) and chunk (always: fast, and code changes show up at once)
     step = time.perf_counter()
-    trace = run_docling(document, pdf_path, force)
+    trace = run_docling(document, pdf_path, pdf_hash, force)
     chunks = trace.chunks
     if not chunks:
         raise ValueError("no chunks")
@@ -233,7 +234,7 @@ def process_document(source: DocumentSource, document: dict[str, Any], cache_roo
 
     # 3. render the pages (kept unless the PDF is new or force)
     step = time.perf_counter()
-    pages = render_pages_info(pdf_path, folder / "pages", force or fresh_pdf)
+    pages = render_pages_info(pdf_path, folder / "pages", force or meta.get("sha256") != pdf_hash)
     render_s = time.perf_counter() - step
 
     page_count = pages["page_count"]
@@ -244,7 +245,7 @@ def process_document(source: DocumentSource, document: dict[str, Any], cache_roo
     timing = {key: round(value, 2) for key, value in
               {"download_s": download_s, "parse_chunk_s": parse_chunk_s, "render_s": render_s,
                "total_s": time.perf_counter() - started}.items()}
-    meta.update({"document_id": document_id, "sha256": hashlib.sha256(pdf_bytes).hexdigest(),
+    meta.update({"document_id": document_id, "sha256": pdf_hash,
                  "page_count": page_count, "page_sizes": pages["sizes"], "chunk_count": len(chunks),
                  "problem_count": len(data["problems"]), "timing": timing, "source": source.kind,
                  "processed_at": time.strftime("%Y-%m-%dT%H:%M:%S")})
@@ -313,7 +314,7 @@ def create_app(source_factory: Callable[[], DocumentSource | None] = source_from
             documents.append({
                 "id": row["id"], "title": row.get("title"), "doc_type": row["doc_type"],
                 "language": row.get("language"), "pages": row.get("pages"), "version_date": row.get("version_date"),
-                "sha256": row.get("sha256"), "cached": is_cached(server.cache_root, row["id"]),
+                "sha256": row.get("sha256"), "cached": is_cached(server.cache_root, row["id"], row.get("sha256")),
             })
         return {"source": server.get_source().kind, "count": len(documents), "documents": documents}
 

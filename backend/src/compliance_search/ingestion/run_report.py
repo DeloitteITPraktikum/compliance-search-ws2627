@@ -1,8 +1,4 @@
-"""Console output for a run of main.py.
-
-Only for reading the run: nothing here changes what the parser produces.
-chunking/main.py uses RunStats, progress, print_failure and print_summary too.
-"""
+"""Failure reporting for the nightly pipeline and progress output for local runs."""
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -10,6 +6,13 @@ from pathlib import Path
 
 INDENT = " " * 8  # lines below a document line start under its id
 LABELS_PER_ROW = 5
+
+
+def record_failure(failures: Counter[str] | None, stage: str, document_id: str, error: Exception) -> None:
+    """Log the document error and count it when running as part of a refresh."""
+    print(f"ERROR: could not {stage} {document_id}: {error}")
+    if failures is not None:
+        failures[stage] += 1
 
 
 @dataclass

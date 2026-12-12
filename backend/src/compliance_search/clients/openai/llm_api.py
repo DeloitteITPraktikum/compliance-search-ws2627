@@ -6,42 +6,24 @@ import time
 from openai import OpenAI
 
 from compliance_search.clients.openai.general_openai_api import (
-    OpenAIClientError,
     OpenAIResponseError,
-    runOpenAIRequest,
+    run_openai_request,
 )
 from compliance_search.clients.clients_config import LlmSettings
 
 logger = logging.getLogger(__name__)
 
 
-def sendPrompt(
+def send_prompt(
     client: OpenAI,
     settings: LlmSettings,
     prompt: str,
     systemPrompt: str | None = None,
 ) -> str:
-    """Send a chat request and return the first choice's text content.
+    """Send the optional system message before the user prompt and return the first answer.
 
-    An optional system message is included before the user prompt. The model
-    and reasoning effort come from ``settings``; the supplied client performs
-    the network request. Duration and token usage are logged after a usable
-    response is received.
-
-    Args:
-        client: Configured OpenAI-compatible client, typically created by
-            :func:`createOpenAIClient`.
-        settings: Chat settings supplying the model and reasoning effort.
-        prompt: Non-empty user message.
-        systemPrompt: Optional system instruction added as the first message.
-
-    Returns:
-        Non-empty text content from the first completion choice.
-
-    Raises:
-        ValueError: If ``prompt`` is not a string or contains only whitespace.
-        OpenAIClientError: If the request fails or the response contains no
-            choices or no non-empty text in the first choice.
+    An empty prompt raises ValueError. Missing choices or blank replies raise
+    OpenAIResponseError. Log duration and token usage for successful replies.
     """
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("prompt must be a non-empty string.")
@@ -52,7 +34,7 @@ def sendPrompt(
     messages.append({"role": "user", "content": prompt})
 
     start = time.perf_counter()
-    response = runOpenAIRequest(
+    response = run_openai_request(
         client,
         settings.model,
         lambda: client.chat.completions.create(

@@ -1,4 +1,4 @@
-"""Remove PDF watermarks before Docling reads the pages (step 1b of parser.py).
+"""Remove PDF watermarks before Docling reads the pages (step 1 of parser.py).
 
 A watermark added with Adobe Acrobat ("Add Watermark") is a Form XObject that
 every page draws on top of its text. Acrobat tags it in the form's
@@ -10,8 +10,6 @@ them: the form leaves the page's /XObject resources and its "Do" leaves the
 page's content stream. Only the tag decides, never the text of the watermark,
 so other documents and other watermark texts work the same way.
 """
-from pathlib import Path
-
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ContentStream, DictionaryObject, NameObject
 
@@ -59,16 +57,3 @@ def strip_watermarks(page, names: list[str], writer: PdfWriter) -> None:
     for name in names:
         xobjects.pop(NameObject(name), None)
     resources[NameObject("/XObject")] = xobjects
-
-
-def watermark_free_copy(pdf_path: Path, watermarks: dict[int, list[str]], tmp_dir: Path) -> Path:
-    """Write a copy of the PDF without the watermark forms; same file name, so the Docling document keeps it."""
-    writer = PdfWriter(clone_from=pdf_path)
-    for page_number, names in watermarks.items():
-        strip_watermarks(writer.pages[page_number - 1], names, writer)
-    out_dir = tmp_dir / "without_watermarks"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / pdf_path.name
-    with out_path.open("wb") as file:
-        writer.write(file)
-    return out_path

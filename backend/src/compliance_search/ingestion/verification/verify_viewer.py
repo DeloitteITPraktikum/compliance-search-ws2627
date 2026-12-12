@@ -44,7 +44,7 @@ TEMPLATE_CODE = re.compile(r"\b[A-Z]_\d\d\.\d\d\b")
 EU_TEMPLATE_CODE = re.compile(r"\bEU[ _-]?([A-Z][A-Za-z]{1,5}\d{1,2}[a-z]?|[A-Z]{3,4})\b")  # keys.TEMPLATE
 
 # Name of one rendered page: page_01.png … page_99.png, then page_100.png … (at least two digits).
-# render_pages (through RENDER_SCRIPT), the static viewer and verify_server all use this pattern.
+# render_pages_info (through RENDER_SCRIPT), the static viewer and verify_server all use this pattern.
 PAGE_PATTERN = "page_{:02d}.png"
 
 
@@ -97,14 +97,6 @@ def render_pages_info(pdf_path: Path, pages_dir: Path, force: bool = False) -> d
     if result.returncode != 0:
         raise RuntimeError(f"rendering the pages failed: {result.stderr.strip()[-500:]}")
     return json.loads(result.stdout.strip().splitlines()[-1])
-
-
-def render_pages(pdf_path: Path, pages_dir: Path, force: bool = False) -> int:
-    """Render every PDF page to pages_dir/page_XX.png and return the page count."""
-    info = render_pages_info(pdf_path, pages_dir, force)
-    page_count, rendered = info["page_count"], info["rendered"]
-    print(f"Pages: {page_count} in {pages_dir} ({rendered} rendered, {page_count - rendered} kept)")
-    return page_count
 
 
 def category(chunk: Chunk, grader_key: str | None) -> str:

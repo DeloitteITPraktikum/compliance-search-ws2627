@@ -11,10 +11,6 @@ build_chunks, per unit:
 
 Units that share a key get -2, -3, … first (unique_keys), so every chunk_id
 is unique: <document id>#<unit key>#part-001.
-
-build_chunks_with_elements does the same and also returns, per chunk, the
-positions of the input elements in its blocks (Block.elements); the pipeline
-trace (chunker.py: trace_elements) uses it. The Chunk model stays as it is.
 """
 import hashlib
 from collections import Counter
@@ -23,22 +19,17 @@ from compliance_search.ingestion.chunking.decisions import note
 from compliance_search.ingestion.chunking.units.draft import Block, DraftUnit
 from compliance_search.models import Chunk
 
-# Bump when the chunking rules change, so cached embeddings are rebuilt
-CHUNKER_VERSION = "3"
+# Bump when the chunking rules change. The text hash controls embedding reuse.
+CHUNKER_VERSION = "4"
 DEFAULT_MAX_CHARS = 4000
 DEFAULT_OVERLAP_CHARS = 400
 
 
-def build_chunks(units: list[DraftUnit], metadata: dict, max_chars: int = DEFAULT_MAX_CHARS) -> list[Chunk]:
-    """The chunks of all units that have text, in order. metadata gives the document fields of every chunk."""
-    return [chunk for chunk, _ in build_chunks_with_elements(units, metadata, max_chars)]
+def build_chunks(units: list[DraftUnit], metadata: dict, max_chars: int = DEFAULT_MAX_CHARS, *,
+                 chunk_ids_by_element: list[list[str]] | None = None) -> list[Chunk]:
+    """Assign final unit keys and return chunks in document order.
 
-
-def build_chunks_with_elements(units: list[DraftUnit], metadata: dict,
-                               max_chars: int = DEFAULT_MAX_CHARS) -> list[tuple[Chunk, set[int]]]:
-    """Like build_chunks, but every chunk comes with the positions of the input elements in its blocks.
-
-    Gives the units their final keys (unique_keys) on the way, so read unit.key only after this.
+    The verification viewer supplies a list per input element to collect its chunk IDs.
     """
     units = [unit for unit in units if unit.blocks]
     unique_keys(units)
@@ -53,7 +44,6 @@ def build_chunks_with_elements(units: list[DraftUnit], metadata: dict,
             text = render(blocks)
             embedding_text = f"{context}\n{text}"
             pages = set().union(*(block.pages for block in blocks))
-            elements = set().union(*(block.elements for block in blocks))
             chunk = Chunk(
                 chunk_id=f"{metadata['id']}#{unit.key}#part-{number:03d}",
                 document_id=metadata["id"],
@@ -74,7 +64,10 @@ def build_chunks_with_elements(units: list[DraftUnit], metadata: dict,
                 chunker_version=CHUNKER_VERSION,
                 text_hash=hashlib.sha256(embedding_text.encode("utf-8")).hexdigest(),
             )
-            chunks.append((chunk, elements))
+            chunks.append(chunk)
+            if chunk_ids_by_element is not None:
+                for position in set().union(*(block.elements for block in blocks)):
+                    chunk_ids_by_element[position].append(chunk.chunk_id)
     return chunks
 
 
@@ -101,6 +94,14 @@ def context_line(metadata: dict, unit: DraftUnit) -> str:
     return " | ".join([metadata["title"], *unit.headings, heading])
 
 
+def block_prefix(block: Block, previous: Block | None) -> str:
+    """The separator and any table header needed before this block in the same chunk."""
+    if block.table_header and previous is not None and previous.table_header == block.table_header:
+        return "\n"
+    separator = "\n\n" if previous is not None else ""
+    return separator + block.table_header + "\n" if block.table_header else separator
+
+
 def pack(blocks: list[Block], limit: int) -> list[list[Block]]:
     """Group blocks into parts whose rendered text fits ``limit`` characters.
 
@@ -110,20 +111,27 @@ def pack(blocks: list[Block], limit: int) -> list[list[Block]]:
     """
     parts: list[list[Block]] = []
     current: list[Block] = []
+    used = 0
     for block in blocks:
-        if len(render([block])) > limit:
-            if current:
-                parts.append(current)
-                current = []
-            header_chars = len(block.table_header) + 1 if block.table_header else 0
-            note(block.elements, "block_cut")
-            for piece in split_text(block.text, limit - header_chars, DEFAULT_OVERLAP_CHARS):
-                parts.append([Block(piece, block.pages, block.table_header, block.elements)])
-            continue
-        if current and len(render(current + [block])) > limit:
+        prefix = block_prefix(block, current[-1] if current else None)
+        if current and used + len(prefix) + len(block.text) > limit:
             parts.append(current)
             current = []
+            used = 0
+            # A row starting a new chunk needs its table header again.
+            prefix = block_prefix(block, None)
+
+        text_limit = limit - len(prefix)
+        if len(block.text) > text_limit:
+            if text_limit <= 0:
+                raise ValueError(f"Page {min(block.pages)}: table header leaves no room for row text "
+                                 f"({len(prefix)} characters required, {limit} available)")
+            note(block.elements, "block_cut")
+            for piece in split_text(block.text, text_limit, DEFAULT_OVERLAP_CHARS):
+                parts.append([Block(piece, block.pages, block.table_header, block.elements)])
+            continue
         current.append(block)
+        used += len(prefix) + len(block.text)
     if current:
         parts.append(current)
     return parts
@@ -131,17 +139,12 @@ def pack(blocks: list[Block], limit: int) -> list[list[Block]]:
 
 def render(blocks: list[Block]) -> str:
     """Paragraphs separated by a blank line; table rows under their header."""
-    lines = []
+    pieces = []
     previous = None
     for block in blocks:
-        if block.table_header and previous is not None and previous.table_header == block.table_header:
-            lines.append("\n" + block.text)
-        elif block.table_header:
-            lines.append(("\n\n" if lines else "") + block.table_header + "\n" + block.text)
-        else:
-            lines.append(("\n\n" if lines else "") + block.text)
+        pieces.extend((block_prefix(block, previous), block.text))
         previous = block
-    return "".join(lines)
+    return "".join(pieces)
 
 
 # --- cutting one block that is too long ---------------------------------------------------
@@ -158,7 +161,9 @@ def split_text(text: str, max_chars: int, overlap_chars: int) -> list[str]:
         if end >= len(text):
             break
 
-        next_start = max(start + 1, end - overlap_chars)
+        # A long header or an early sentence break can leave a piece shorter than the usual overlap.
+        overlap = min(overlap_chars, len(part) // 2)
+        next_start = max(start + 1, end - overlap)
         while next_start < len(text) and text[next_start].isspace():
             next_start += 1
         start = next_start

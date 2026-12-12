@@ -3,9 +3,9 @@
 import json
 
 from compliance_search.query.answer.prompts import REFUSAL_DE, REFUSAL_EN, SYSTEM_PROMPT, build_user_message
-from compliance_search.clients.clients_config import loadLlmSettings
-from compliance_search.clients.openai.general_openai_api import createOpenAIClient
-from compliance_search.clients.openai.llm_api import sendPrompt
+from compliance_search.clients.clients_config import load_llm_settings
+from compliance_search.clients.openai.general_openai_api import create_openai_client
+from compliance_search.clients.openai.llm_api import send_prompt
 from compliance_search.models import Chunk
 
 # One example chunk (DORA Article 26) so the check runs without retrieval.
@@ -55,12 +55,12 @@ def check_answer(raw_answer: str, should_refuse: bool) -> str:
 
 
 def main() -> None:
-    settings = loadLlmSettings()
-    client = createOpenAIClient()
+    settings = load_llm_settings()
+    client = create_openai_client()
 
     for question, should_refuse in TEST_CASES:
         user_message = build_user_message(question, [TLPT_CHUNK])
-        raw_answer = sendPrompt(client, settings, user_message, systemPrompt=SYSTEM_PROMPT)
+        raw_answer = send_prompt(client, settings, user_message, systemPrompt=SYSTEM_PROMPT)
         print(f"\nQuestion: {question}")
         print(f"Answer:   {raw_answer}")
         print(f"Result:   {check_answer(raw_answer, should_refuse)}")

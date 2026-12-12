@@ -10,23 +10,23 @@ documents (update_chunks.py). Runs every night in .github/workflows/refresh_sear
 import json
 
 from compliance_search.clients.clients_config import (
-    loadDatabaseApiSettings,
-    loadDocumentApiSettings,
+    load_database_api_settings,
+    load_document_api_settings,
 )
-from compliance_search.ingestion.sync.sync_documents import syncDocuments
-from compliance_search.ingestion.sync.update_chunks import updateChunks
+from compliance_search.ingestion.sync.sync_documents import sync_documents
+from compliance_search.ingestion.sync.update_chunks import update_chunks
 
 
-def refreshSearchData() -> None:
+def refresh_search_data() -> None:
     """Synchronize the documents, then update their chunks, and print both reports."""
-    documentSettings = loadDocumentApiSettings()
-    databaseSettings = loadDatabaseApiSettings()
+    documentSettings = load_document_api_settings()
+    databaseSettings = load_database_api_settings()
     if not documentSettings.gatewayKey:
         raise RuntimeError("GATEWAY_KEY fehlt!")
     if not databaseSettings.supabaseApiKey:
         raise RuntimeError("SUPABASE_API_KEY fehlt!")
 
-    syncReport = syncDocuments(
+    syncReport = sync_documents(
         documentSettings.docsUrl,
         documentSettings.gatewayKey,
         databaseSettings.supabaseUrl,
@@ -36,7 +36,7 @@ def refreshSearchData() -> None:
 
     # Bring the chunks in line with the synchronized documents (DEL-102),
     # without writing PDFs, parsed lines or chunks to local files.
-    chunkReport = updateChunks(
+    chunkReport = update_chunks(
         databaseSettings.supabaseUrl,
         databaseSettings.supabaseApiKey,
         documentSettings.gatewayKey,
@@ -45,4 +45,4 @@ def refreshSearchData() -> None:
 
 
 if __name__ == "__main__":
-    refreshSearchData()
+    refresh_search_data()

@@ -1,22 +1,22 @@
 # Ingestion pipeline
 
-The ingestion pipeline turns the regulation PDFs into searchable chunks with embeddings in Supabase. The query side (`compliance_search/query/`) searches those chunks.
+The nightly job starts in [refresh_search_data()](sync/refresh_search_data.py). It synchronizes document metadata and PDFs, then calls [update_chunks()](sync/update_chunks.py) to turn active PDFs into searchable passages in Supabase.
 
 ```
 download ──► parse ──► chunk ──► index
 ```
 
-| Folder | Step |
+| Entry point or folder | Step |
 |---|---|
-| `downloading/` | Load the active documents and their PDFs from Supabase |
-| `parsing/` | Parse each PDF with Docling into elements in reading order |
-| `chunking/` | Cut the elements into chunks (one per article, recital or annex unit) |
-| `indexing/` | Embed the chunks and store them in the Supabase table `chunks` |
+| [fetch_active_documents()](downloading/download.py) | Load active, supported documents and their PDFs from Supabase |
+| [parse_documents()](parsing/parse_documents.py) | Parse each PDF with Docling into elements in reading order |
+| [chunk_documents()](chunking/chunk_documents.py) | Split citable units such as articles and recitals into one or more chunks |
+| [update_all_chunks()](indexing/store_chunks.py) | Embed new or changed chunks and remove obsolete rows from Supabase |
 | `verification/` | Check the chunks and compare them with the PDF by eye. Not a pipeline step: nothing here changes the data |
 | `sync/` | The nightly job: sync the documents from the document API, then run the four steps in memory |
 | `models/` | Data models of the pipeline. `Chunk` is shared with the query side and lives in `compliance_search/models.py` |
 
-Each module's docstring has the details.
+For each step, the nightly job calls the first function in the module. The local command and its file helpers are grouped at the bottom.
 
 ## Before you start
 
@@ -45,7 +45,13 @@ uv run --env-file setup/.env --project backend python -m compliance_search.inges
 uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.sync.update_chunks
 ```
 
-Both run the pipeline in memory and write no local files. The doc types `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` (EBA guidelines) and `circular` (BaFin circulars: MaRisk, BAIT, VAIT) are parsed and chunked (`SUPPORTED_DOC_TYPES` in `downloading/download.py`); the others are skipped.
+Both run the pipeline in memory and write no local files. The doc types `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` (EBA guidelines) and `circular` (BaFin circulars: MaRisk, BAIT, VAIT) are parsed and chunked ([SUPPORTED_DOC_TYPES](models/document_types.py)); the others are skipped.
+
+### When a document fails
+
+During the four chunk update steps, both refresh commands log the ID of each failed document and continue with the others. After indexing, any failed download, parse, chunking or indexing operation makes the command exit with an error and a count for each affected stage. Unsupported document types are skipped without counting as failures.
+
+A PDF that fails before indexing keeps its stored chunks while the document remains active. A database write failure can leave partial changes. Errors affecting the whole run, such as a failure to load the document list, stop it immediately.
 
 ## Run the steps one by one
 
@@ -54,13 +60,15 @@ To test a step and look at its output, run the steps by hand. Each step writes i
 | # | Step | Command | Reads | Writes |
 |---|---|---|---|---|
 | 1 | Download | `uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.downloading.download` | Supabase | `out/pdfs/`, `out/metadata/` |
-| 2 | Parse | `uv run --project backend python -m compliance_search.ingestion.parsing.main` | `out/pdfs/` | `out/parsed/docling/` |
-| 3 | Chunk | `uv run --project backend python -m compliance_search.ingestion.chunking.main` | `out/parsed/docling/`, `out/metadata/` | `out/chunks/` |
+| 2 | Parse | `uv run --project backend python -m compliance_search.ingestion.parsing.parse_documents` | `out/pdfs/` | `out/parsed/docling/` |
+| 3 | Chunk | `uv run --project backend python -m compliance_search.ingestion.chunking.chunk_documents` | `out/parsed/docling/`, `out/metadata/` | `out/chunks/` |
 | 4 | Index | `uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.indexing.store_chunks` | `out/chunks/` | **Supabase `chunks` (live)** |
 
 A document that fails a step is reported and skipped, and its output from an earlier run is deleted, so the next step does not use stale files.
 
 Parsing with Docling is slow. After a chunker change, rerun only step 3.
+
+The parser rejects incomplete Docling conversions and empty results. The nightly refresh counts these as parse failures, skips the affected documents and preserves their previously indexed chunks. The local parse command removes stale output for failed documents.
 
 ## View and verify the output
 
@@ -84,11 +92,13 @@ uv run --project backend python -m compliance_search.ingestion.verification.veri
 uv run --project backend python -m compliance_search.ingestion.verification.verify_server
 ```
 
+The viewer checks the PDF's SHA-256 hash against the one saved with the parsed elements. A changed PDF or a missing hash triggers a fresh parse. This includes the first load of older output. If the document service supplies no hash, the viewer downloads the PDF again to check its content. **Re-run** always repeats parsing.
+
 ## How parsing and chunking work
 
-**Parsing** (`parsing/parser.py` shows the steps in order). Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling, sideways pages are turned upright and Acrobat watermarks are removed (`parsing/watermarks.py`; Docling would read their letters as text); afterwards, headings that Docling took for a page header and letter-spaced headings are repaired. The settings are in `parsing/docling_settings.py`. Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables also have their rows and columns), described in `parsing/elements.py`. On its first run Docling downloads its layout and table models.
+**Parsing** (`parsing/parser.py` shows the steps in order). Docling reads the layout, headings, lists and tables itself (no OCR, tables with TableFormer in accurate mode, cell text from the PDF text layer). Before Docling runs, `prepare_pdf` checks for sideways pages and Acrobat watermarks. It makes one corrected copy only when needed. After conversion, the parser repairs headings that Docling took for page headers and restores word spacing in letter-spaced headings. The settings are in `parsing/docling_settings.py`. Each line of `out/parsed/docling/<doc_type>/<id>/elements.jsonl` is one element in reading order (label, text, page, bbox, …; tables include rows and column counts, with Markdown generated during chunking), described in `parsing/elements.py`. On its first run Docling downloads its layout and table models.
 
-**Chunking** (`chunking/chunker.py` shows the steps in order):
+**Chunking**. In `chunking/chunker.py`, ingestion calls `chunk_elements` and the verification viewer calls `trace_elements`. Only the viewer collects a trace. Both use the same three steps in `run_chunking`.
 
 1. Cut the document into level-1 sections: header, citations, recitals, enacting terms, final formula, annexes (`chunking/sections.py`). EBA guidelines have their own sections; only the four numbered guideline sections are chunked. BaFin circulars are told apart by their sections: a general and a special part (MaRisk) or numbered requirements (BAIT, VAIT).
 2. Build the citable units (`chunking/units/`): a recital, an article, an annex, an annex column such as `Annex I – C_01.00`, or an EU template such as `Template EU OV1`. In EBA guidelines, every numbered paragraph is a unit (`Paragraph 75`, `chunking/units/paragraphs.py`), with its points, text after a page break and tables. In BaFin circulars, every module is a unit in MaRisk (`AT 4.3.4`, with the modules above it as headings) and every chapter in BAIT and VAIT (`Chapter 4`), `chunking/units/circulars.py`. Tables stay Markdown tables, and table rows split over a page break are merged.
@@ -102,7 +112,9 @@ Every chunk carries a label the grader can read (`Article 5`, `Recital 12`, `Ann
 out/
 ├── pdfs/<doc_type>/<id>.pdf                       step 1
 ├── metadata/<id>.json                             step 1
-├── parsed/docling/<doc_type>/<id>/elements.jsonl  step 2
+├── parsed/docling/<doc_type>/<id>/                step 2
+│   ├── elements.jsonl                             parsed elements
+│   └── source.sha256                              PDF hash for the viewer
 ├── chunks/<id>Chunks.jsonl                        step 3
 └── verify/<id>/                                   viewer and server
 ```

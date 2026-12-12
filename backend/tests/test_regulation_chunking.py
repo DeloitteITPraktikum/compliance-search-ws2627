@@ -6,7 +6,7 @@ from compliance_search.ingestion.local_output import PARSED_FOLDER
 from compliance_search.ingestion.grader_keys import normalize_article
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.chunking.chunker import chunk_elements
-from compliance_search.ingestion.chunking.main import read_elements
+from compliance_search.ingestion.chunking.chunk_documents import read_elements
 from compliance_search.ingestion.chunking.metadata import infer_metadata
 
 
