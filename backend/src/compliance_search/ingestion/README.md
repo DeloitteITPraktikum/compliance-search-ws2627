@@ -9,8 +9,8 @@ download ──► parse ──► chunk ──► index
 | Entry point or folder | Step |
 |---|---|
 | [fetchActiveDocuments()](downloading/download.py) | Load active, supported documents and their PDFs from Supabase |
-| [parseDocuments()](parsing/main.py) | Parse each PDF with Docling into elements in reading order |
-| [chunkDocuments()](chunking/main.py) | Split citable units such as articles and recitals into one or more chunks |
+| [parseDocuments()](parsing/parse_documents.py) | Parse each PDF with Docling into elements in reading order |
+| [chunkDocuments()](chunking/chunk_documents.py) | Split citable units such as articles and recitals into one or more chunks |
 | [updateAllChunks()](indexing/store_chunks.py) | Embed new or changed chunks and remove obsolete rows from Supabase |
 | `verification/` | Check the chunks and compare them with the PDF by eye. Not a pipeline step: nothing here changes the data |
 | `sync/` | The nightly job: sync the documents from the document API, then run the four steps in memory |
@@ -60,8 +60,8 @@ To test a step and look at its output, run the steps by hand. Each step writes i
 | # | Step | Command | Reads | Writes |
 |---|---|---|---|---|
 | 1 | Download | `uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.downloading.download` | Supabase | `out/pdfs/`, `out/metadata/` |
-| 2 | Parse | `uv run --project backend python -m compliance_search.ingestion.parsing.main` | `out/pdfs/` | `out/parsed/docling/` |
-| 3 | Chunk | `uv run --project backend python -m compliance_search.ingestion.chunking.main` | `out/parsed/docling/`, `out/metadata/` | `out/chunks/` |
+| 2 | Parse | `uv run --project backend python -m compliance_search.ingestion.parsing.parse_documents` | `out/pdfs/` | `out/parsed/docling/` |
+| 3 | Chunk | `uv run --project backend python -m compliance_search.ingestion.chunking.chunk_documents` | `out/parsed/docling/`, `out/metadata/` | `out/chunks/` |
 | 4 | Index | `uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.indexing.store_chunks` | `out/chunks/` | **Supabase `chunks` (live)** |
 
 A document that fails a step is reported and skipped, and its output from an earlier run is deleted, so the next step does not use stale files.

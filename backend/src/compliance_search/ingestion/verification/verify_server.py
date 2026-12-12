@@ -176,11 +176,11 @@ def docling_elements_path(document: dict[str, Any], docling_root: Path | None = 
 
 def run_docling(document: dict[str, Any], pdf_path: Path, force: bool) -> PipelineTrace:
     """Docling elements (parsed once, then kept) + the chunker, traced: the chunks and what each step did."""
-    from compliance_search.ingestion.chunking.main import document_metadata, read_elements
+    from compliance_search.ingestion.chunking.chunk_documents import document_metadata, read_elements
 
     elements_path = docling_elements_path(document)
     if force or not elements_path.is_file():
-        from compliance_search.ingestion.parsing.main import write_elements
+        from compliance_search.ingestion.parsing.parse_documents import write_elements
         from compliance_search.ingestion.parsing.parser import parse_pdf
 
         write_elements(parse_pdf(pdf_path), elements_path)

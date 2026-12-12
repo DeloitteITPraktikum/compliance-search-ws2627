@@ -4,7 +4,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, TextStringObject
 
 from compliance_search.ingestion.chunking.chunker import chunk_elements, trace_elements
-from compliance_search.ingestion.chunking.main import read_elements
+from compliance_search.ingestion.chunking.chunk_documents import read_elements
 from compliance_search.ingestion.chunking.metadata import infer_doc_type, infer_metadata
 from compliance_search.ingestion.chunking.text.cleaning import clean
 from compliance_search.ingestion.chunking.units.circulars import layout_row

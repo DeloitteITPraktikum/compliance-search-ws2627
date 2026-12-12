@@ -3,12 +3,13 @@ from unittest.mock import Mock
 
 import pytest
 
-from compliance_search.ingestion.chunking import main as chunking_main
+from compliance_search.ingestion.chunking import chunk_documents
 from compliance_search.ingestion.downloading import download
 from compliance_search.ingestion.indexing import store_chunks
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
-from compliance_search.ingestion.parsing import main as parsing_main
+from compliance_search.ingestion.parsing import parse_documents, parser
 from compliance_search.ingestion.sync import refresh_search_data, update_chunks
+from compliance_search.ingestion.verification import verify_server
 
 
 def element(text, label="text", page=1, marker=None):
@@ -37,9 +38,9 @@ METADATA = {"id": "32025R0301_EN", "family_id": "32025R0301", "version_date": "2
 # Does parseDocument hand the PDF bytes to Docling and keep the metadata?
 def test_parse_document_uses_docling(monkeypatch):
     calls = []
-    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf_bytes: calls.append(pdf_bytes) or ELEMENTS)
+    monkeypatch.setattr(parse_documents, "parse_pdf_bytes", lambda pdf_bytes: calls.append(pdf_bytes) or ELEMENTS)
 
-    parsed = parsing_main.parseDocument(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
+    parsed = parse_documents.parseDocument(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
 
     assert calls == [b"%PDF"]
     assert (parsed.metadata, parsed.elements) == (METADATA, ELEMENTS)
@@ -52,11 +53,11 @@ def test_parse_documents_skips_failures(monkeypatch, capsys):
             raise RuntimeError("broken PDF")
         return ELEMENTS
 
-    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", parse)
+    monkeypatch.setattr(parse_documents, "parse_pdf_bytes", parse)
     documents = [DownloadedDocument(metadata={"id": "BAD"}, pdf_bytes=b"bad"),
                  DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF")]
 
-    parsed = list(parsing_main.parseDocuments(documents))
+    parsed = list(parse_documents.parseDocuments(documents))
 
     assert [document.metadata["id"] for document in parsed] == ["32025R0301_EN"]
     assert "could not parse BAD: broken PDF" in capsys.readouterr().out
@@ -64,15 +65,15 @@ def test_parse_documents_skips_failures(monkeypatch, capsys):
 
 # Does parseDocument fail when Docling finds no text?
 def test_parse_document_without_elements_fails(monkeypatch):
-    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf_bytes: [])
+    monkeypatch.setattr(parse_documents, "parse_pdf_bytes", lambda pdf_bytes: [])
 
     with pytest.raises(ValueError, match="no text"):
-        parsing_main.parseDocument(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
+        parse_documents.parseDocument(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
 
 
 # Does chunkDocument cut the recital and the article, with the metadata of the document API?
 def test_chunk_document():
-    chunks = chunking_main.chunkDocument(ParsedDocument(metadata=METADATA, elements=ELEMENTS))
+    chunks = chunk_documents.chunkDocument(ParsedDocument(metadata=METADATA, elements=ELEMENTS))
 
     assert [chunk.label for chunk in chunks] == ["Recital 1", "Article 1"]
     assert {chunk.document_id for chunk in chunks} == {"32025R0301_EN"}
@@ -81,7 +82,7 @@ def test_chunk_document():
 
 # Does chunkDocument fill metadata missing from the API from the document header?
 def test_chunk_document_infers_missing_metadata():
-    chunks = chunking_main.chunkDocument(ParsedDocument(
+    chunks = chunk_documents.chunkDocument(ParsedDocument(
         metadata={"id": "32025R0301_EN", "doc_type": "delegated_regulation", "title": None}, elements=ELEMENTS))
 
     assert (chunks[0].family_id, chunks[0].version, chunks[0].language) == ("32025R0301", "2024-10-23", "EN")
@@ -92,11 +93,25 @@ def test_chunk_documents():
     other = {**METADATA, "id": "32025R0301_DE", "language": "DE"}
     documents = [ParsedDocument(metadata=METADATA, elements=ELEMENTS), ParsedDocument(metadata=other, elements=ELEMENTS)]
 
-    chunks = list(chunking_main.chunkDocuments(documents))
+    chunks = list(chunk_documents.chunkDocuments(documents))
 
     assert [chunk.document_id for chunk in chunks] == ["32025R0301_EN"] * 2 + ["32025R0301_DE"] * 2
     with pytest.raises(ValueError, match="no recitals, articles, annexes, guideline paragraphs or circular"):
-        chunking_main.chunkDocument(ParsedDocument(metadata=METADATA, elements=ELEMENTS[:2]))
+        chunk_documents.chunkDocument(ParsedDocument(metadata=METADATA, elements=ELEMENTS[:2]))
+
+
+def test_viewer_reuses_elements_from_the_parse_command(monkeypatch, tmp_path):
+    monkeypatch.setattr(verify_server, "DOCLING_ROOT", tmp_path)
+    parse = Mock(return_value=ELEMENTS)
+    monkeypatch.setattr(parser, "parse_pdf", parse)
+    pdf = tmp_path / "example.pdf"
+
+    fresh = verify_server.run_docling(METADATA, pdf, force=True)
+    cached = verify_server.run_docling(METADATA, pdf, force=False)
+
+    parse.assert_called_once_with(pdf)
+    assert cached.chunks == fresh.chunks
+    assert [chunk.label for chunk in cached.chunks] == ["Recital 1", "Article 1"]
 
 
 @pytest.fixture
@@ -107,7 +122,7 @@ def pipeline(monkeypatch):
     monkeypatch.setattr(update_chunks, "createOpenAIClient", lambda apiKey: None)
     monkeypatch.setattr(download, "loadActiveDocuments", lambda *_: rows)
     monkeypatch.setattr(download, "downloadPdf", lambda session, url, doc_id: doc_id.encode())
-    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf: ELEMENTS)
+    monkeypatch.setattr(parse_documents, "parse_pdf_bytes", lambda pdf: ELEMENTS)
     monkeypatch.setattr(store_chunks, "loadDocumentStatuses", lambda *_: {row["id"]: "active" for row in rows})
     monkeypatch.setattr(store_chunks, "loadStoredChunks", lambda *_: {})
     monkeypatch.setattr(store_chunks, "createEmbeddings", lambda client, texts: [[0.1] for _ in texts])
@@ -138,9 +153,9 @@ def test_failed_document_is_reported_after_indexing_the_next_one(stage, pipeline
     if stage == "download":
         monkeypatch.setattr(download, "downloadPdf", Mock(side_effect=[OSError("offline"), b"good"]))
     elif stage == "parse":
-        monkeypatch.setattr(parsing_main, "parse_pdf_bytes", Mock(side_effect=[ValueError("bad PDF"), ELEMENTS]))
+        monkeypatch.setattr(parse_documents, "parse_pdf_bytes", Mock(side_effect=[ValueError("bad PDF"), ELEMENTS]))
     else:
-        monkeypatch.setattr(parsing_main, "parse_pdf_bytes", Mock(side_effect=[ELEMENTS[:2], ELEMENTS]))
+        monkeypatch.setattr(parse_documents, "parse_pdf_bytes", Mock(side_effect=[ELEMENTS[:2], ELEMENTS]))
 
     with pytest.raises(RuntimeError, match=f"{stage}=1"):
         update_chunks.updateChunks("https://example.test", "database-key")
@@ -154,7 +169,7 @@ def test_chunk_command_counts_failures_from_all_stages(pipeline, monkeypatch, ca
     rows, insert, _ = pipeline
     rows.extend({**METADATA, "id": doc_id} for doc_id in ["BAD_PDF", "NO_UNITS", "DB_ERROR"])
     monkeypatch.setattr(download, "downloadPdf", Mock(side_effect=[OSError("offline"), b"a", b"b", b"c"]))
-    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", Mock(side_effect=[[], ELEMENTS[:2], ELEMENTS]))
+    monkeypatch.setattr(parse_documents, "parse_pdf_bytes", Mock(side_effect=[[], ELEMENTS[:2], ELEMENTS]))
     insert.side_effect = RuntimeError("write failed")
     monkeypatch.setenv("SUPABASE_URL", "https://example.test")
     monkeypatch.setenv("SUPABASE_API_KEY", "database-key")

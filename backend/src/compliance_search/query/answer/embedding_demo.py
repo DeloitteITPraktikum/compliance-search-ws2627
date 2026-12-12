@@ -1,4 +1,4 @@
-"""First answer flow using the question embedding API."""
+"""Terminal demo that displays the question embedding with example sources."""
 
 from compliance_search.models import AskResponse, Citation, RetrievedPassage
 from compliance_search.query.question.question_retrieval import retrieve_question
@@ -7,11 +7,7 @@ from compliance_search.clients.openai.general_openai_api import createOpenAIClie
 
 
 def answer_question(question: str) -> AskResponse:
-    """Create an embedding for a question and return the first answer response.
-
-    The question is supplied by the caller so this function can be used by both
-    the API and the terminal interface.
-    """
+    """Show the question vector in the response format used by the API."""
     client = createOpenAIClient()
     vector = createEmbedding(client, question)
 
@@ -31,7 +27,7 @@ def answer_question(question: str) -> AskResponse:
 
 
 def answer_from_terminal() -> tuple[str, AskResponse]:
-    """Read a question from the terminal and create its first answer response."""
+    """Read a question from the terminal and run the embedding demo."""
     language, request = retrieve_question()
     return language, answer_question(request.question)
 

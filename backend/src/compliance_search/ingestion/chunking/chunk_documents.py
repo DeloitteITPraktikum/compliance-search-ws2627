@@ -60,7 +60,7 @@ def document_metadata(document_id: str, elements: list[dict], metadata: dict) ->
 
 # Local command: read elements.jsonl and save chunks under out/chunks/.
 
-PARSED_DOCLING_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl, written by parsing/main.py
+PARSED_DOCLING_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl, written by parsing/parse_documents.py
 OUTPUT_FOLDER = CHUNKS_FOLDER
 
 

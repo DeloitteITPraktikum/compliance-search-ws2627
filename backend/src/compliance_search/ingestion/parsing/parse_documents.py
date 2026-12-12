@@ -48,7 +48,7 @@ OUTPUT_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl
 
 
 def elements_path(doc_type: str, document_id: str) -> Path:
-    """Where main() writes the elements of a document and chunking/main.py reads them."""
+    """Where main() writes the elements of a document and chunking/chunk_documents.py reads them."""
     return OUTPUT_FOLDER / doc_type / document_id / "elements.jsonl"
 
 

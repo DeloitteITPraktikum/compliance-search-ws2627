@@ -6,11 +6,11 @@ Documents of doc_type `regulation`, `delegated_regulation`, `implementing_regula
 
 ## Run it
 
-From `backend/`, after the parser:
+From `backend/`, after downloading the PDFs:
 
 ```sh
-uv run python -m compliance_search.ingestion.parsing.main
-uv run python -m compliance_search.ingestion.chunking.main
+uv run python -m compliance_search.ingestion.parsing.parse_documents
+uv run python -m compliance_search.ingestion.chunking.chunk_documents
 ```
 
 The nightly sync chunks in memory and writes no files. Run by hand, the parser writes `out/parsed/docling/<doc_type>/<document_id>/elements.jsonl` (Docling), and the chunker reads it together with `out/metadata/<document_id>.json` (if present), and writes `out/chunks/<document_id>Chunks.jsonl`, one chunk per line. `out/` is not in git.

@@ -1,6 +1,6 @@
 import pytest
 from compliance_search.ingestion.chunking.chunker import chunk_elements, trace_elements
-from compliance_search.ingestion.chunking.main import read_elements
+from compliance_search.ingestion.chunking.chunk_documents import read_elements
 from compliance_search.ingestion.chunking.metadata import infer_doc_type, infer_metadata
 from compliance_search.ingestion.grader_keys import normalize_article
 from compliance_search.ingestion.local_output import PARSED_FOLDER

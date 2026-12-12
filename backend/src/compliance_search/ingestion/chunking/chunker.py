@@ -44,9 +44,9 @@ chunks whose text contains it (chunks.py: build_chunks_with_elements); and the
 decisions that fired on it: fallbacks, rules fitted to one document and
 heuristic guesses, each named and explained in decisions.py.
 
-Who calls it: main.py (by hand and the nightly sync) and
+Who calls it: chunk_documents.py (by hand and the nightly sync) and
 verification/verify_server.py. The document metadata comes from metadata.py
-and the document API (main.py).
+and the document API (chunk_documents.py).
 """
 from dataclasses import dataclass
 

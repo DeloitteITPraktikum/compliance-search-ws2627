@@ -11,10 +11,10 @@ from collections import Counter
 
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.database_api import createDatabaseSession
-from compliance_search.ingestion.chunking.main import chunkDocuments
+from compliance_search.ingestion.chunking.chunk_documents import chunkDocuments
 from compliance_search.ingestion.downloading.download import fetchActiveDocuments
 from compliance_search.ingestion.indexing.store_chunks import updateAllChunks
-from compliance_search.ingestion.parsing.main import parseDocuments
+from compliance_search.ingestion.parsing.parse_documents import parseDocuments
 
 
 def updateChunks(
