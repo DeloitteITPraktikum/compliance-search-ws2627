@@ -44,7 +44,7 @@ from typing import Any
 
 import requests
 
-from compliance_search.clients.rest.database_api import deleteTableRow, insertTableRow, searchTableRows
+from compliance_search.clients.rest.database_api import deleteTableRow, insertTableRow, loadAllRows
 from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.general_rest_api import startSession
@@ -56,7 +56,7 @@ CHUNKS_TABLE = os.environ.get("chunks_test", "chunks")
 DOCUMENTS_TABLE = "documents"
 ACTIVE = "active"
 BATCH_SIZE = 100  # chunks per embedding call
-PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
+
 
 def readChunks(chunksFolder: Path = CHUNKS_FOLDER) -> list[Chunk]:
     """Read every chunk from the <document_id>Chunks.jsonl files.
@@ -84,41 +84,15 @@ def readChunks(chunksFolder: Path = CHUNKS_FOLDER) -> list[Chunk]:
     return chunks
 
 
-def loadAllRows(
-    session: requests.Session, supabaseUrl: str, table: str, columns: str
-) -> list[dict[str, Any]]:
-    """Read selected columns of every row of a table, page by page.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Supabase project URL.
-        table: Table name.
-        columns: Comma-separated column names.
-
-    Returns:
-        All rows of the table.
-    """
-    rows: list[dict[str, Any]] = []
-    offset = 0
-    while True:
-        page = searchTableRows(
-            session, supabaseUrl, table, {}, columns=columns, limit=PAGE_SIZE, offset=offset
-        )
-        rows.extend(page)
-        if len(page) < PAGE_SIZE:
-            return rows
-        offset += PAGE_SIZE
-
-
 def loadDocumentStatuses(session: requests.Session, supabaseUrl: str) -> dict[str, str]:
     """Return the status of every document in the table documents, keyed by id."""
-    rows = loadAllRows(session, supabaseUrl, DOCUMENTS_TABLE, "id,status")
+    rows = loadAllRows(session, supabaseUrl, DOCUMENTS_TABLE, columns="id,status")
     return {row["id"]: row.get("status") for row in rows}
 
 
 def loadStoredChunks(session: requests.Session, supabaseUrl: str) -> dict[str, dict[str, str]]:
     """Return document_id and text_hash of every stored chunk, keyed by chunk_id."""
-    rows = loadAllRows(session, supabaseUrl, CHUNKS_TABLE, "chunk_id,document_id,text_hash")
+    rows = loadAllRows(session, supabaseUrl, CHUNKS_TABLE, columns="chunk_id,document_id,text_hash")
     return {row["chunk_id"]: row for row in rows}
 
 

@@ -3,10 +3,7 @@ from collections.abc import Iterable
 from openai import OpenAI
 from openai.types import Embedding
 
-from compliance_search.clients.openai.general_openai_api import (
-    OpenAIClientError,
-    runOpenAIRequest,
-)
+from compliance_search.clients.openai.general_openai_api import runOpenAIRequest
 from compliance_search.clients.clients_config import loadEmbeddingSettings
 
 
@@ -159,18 +156,3 @@ def createEmbeddings(
         embeddingList.extend(batchEmbeddings)
 
     return embeddingList
-
-
-def embeddingDimensions() -> int:
-    """Return the configured number of dimensions per embedding vector.
-
-    The value is read from the current environment-backed embedding settings;
-    no API request is made.
-
-    Returns:
-        The configured embedding dimensions.
-
-    Raises:
-        ValueError: If ``EMBEDDING_DIMENSIONS`` is not a valid integer.
-    """
-    return loadEmbeddingSettings().dimensions

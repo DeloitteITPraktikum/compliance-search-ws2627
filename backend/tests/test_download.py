@@ -1,6 +1,9 @@
 import hashlib
 import json
 
+import pytest
+
+from compliance_search.clients.rest import database_api
 from compliance_search.ingestion.downloading import download as download_module
 
 URL = "https://example.supabase.co"
@@ -27,6 +30,7 @@ def useFakes(monkeypatch, tmp_path, documents, failFor=None):
     def search(session, supabaseUrl, table, filters, *, columns="*", limit=None, offset=None, timeout=30):
         assert table == "documents"
         assert filters == {"status": "eq.active"}
+        assert columns == "*"
         return documents[offset:offset + limit]
 
     def download(session, supabaseUrl, documentId, **kwargs):
@@ -35,9 +39,19 @@ def useFakes(monkeypatch, tmp_path, documents, failFor=None):
         downloads.append(documentId)
         return b"pdf"
 
-    monkeypatch.setattr(download_module, "searchTableRows", search)
+    monkeypatch.setattr(database_api, "searchTableRows", search)
     monkeypatch.setattr(download_module, "downloadPdf", download)
     return downloads
+
+
+@pytest.mark.parametrize("count", [0, 4, 5])
+def test_active_documents_keep_the_filter_and_order_across_pages(monkeypatch, tmp_path, count):
+    # With two rows per page, four documents require a final empty page.
+    monkeypatch.setattr(database_api, "PAGE_SIZE", 2)
+    documents = [document(f"DOC{number}_EN") for number in range(count)]
+    useFakes(monkeypatch, tmp_path, documents)
+
+    assert download_module.loadActiveDocuments(None, URL) == documents
 
 
 def test_active_documents_are_written_into_their_class_folder_with_metadata(monkeypatch, tmp_path):
@@ -90,12 +104,14 @@ def test_a_failing_download_is_reported_and_the_others_continue(monkeypatch, tmp
 def test_in_memory_download_keeps_the_docling_doc_types(monkeypatch, tmp_path):
     documents = [document("32022R2554_EN", "regulation"), document("32025R0301_EN", "delegated_regulation"),
                  document("32024R2956_EN", "implementing_regulation"),
-                 document("02023R1114-20240109_EN", "consolidated"), document("RS-06-2024-BA_DE", "circular"),
+                 document("02023R1114-20240109_EN", "consolidated"), document("EBA_EN", "guideline"),
+                 document("RS-06-2024-BA_DE", "circular"),
                  document("CORR_EN", "corrigendum")]
     downloads = useFakes(monkeypatch, tmp_path, documents)
 
     loaded = list(download_module.fetchActiveDocuments(None, URL))
 
-    expected = ["32022R2554_EN", "32025R0301_EN", "32024R2956_EN", "02023R1114-20240109_EN", "RS-06-2024-BA_DE"]
+    expected = ["32022R2554_EN", "32025R0301_EN", "32024R2956_EN", "02023R1114-20240109_EN",
+                "EBA_EN", "RS-06-2024-BA_DE"]
     assert [item.metadata["id"] for item in loaded] == expected
     assert downloads == expected

@@ -25,56 +25,25 @@ Needs SUPABASE_URL and SUPABASE_API_KEY.
 import hashlib
 import json
 import sys
-from pathlib import Path
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
-from dataclasses import dataclass
+
 import requests
-from compliance_search.ingestion.models.documents import DownloadedDocument
-from compliance_search.clients.rest.database_api import downloadPdf, searchTableRows
-from compliance_search.clients.rest.general_rest_api import startSession
+
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
+from compliance_search.clients.rest.database_api import downloadPdf, loadAllRows
+from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.ingestion.local_output import METADATA_FOLDER, PDF_FOLDER
+from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
+from compliance_search.ingestion.models.documents import DownloadedDocument
 
 DOCUMENTS_TABLE = "documents"
-PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
-SUPPORTED_DOC_TYPES = frozenset(
-    {
-        "regulation",
-        "delegated_regulation",
-        "implementing_regulation",
-        "consolidated",
-        "guideline",
-        "circular",
-    }
-)
 
 
 def loadActiveDocuments(session: requests.Session, supabaseUrl: str) -> list[dict[str, Any]]:
-    """Return every row of the table documents whose status is active.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Supabase project URL.
-
-    Returns:
-        The rows of all active documents.
-    """
-    documents: list[dict[str, Any]] = []
-    offset = 0
-    while True:
-        rows = searchTableRows(
-            session,
-            supabaseUrl,
-            DOCUMENTS_TABLE,
-            {"status": "eq.active"},
-            limit=PAGE_SIZE,
-            offset=offset,
-        )
-        documents.extend(rows)
-        if len(rows) < PAGE_SIZE:
-            return documents
-        offset += PAGE_SIZE
+    """Return all active document rows from Supabase."""
+    return loadAllRows(session, supabaseUrl, DOCUMENTS_TABLE, filters={"status": "eq.active"})
 
 
 def pdfPath(document: dict[str, Any]) -> Path:

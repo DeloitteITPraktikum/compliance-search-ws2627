@@ -13,6 +13,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from compliance_search.ingestion.local_output import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.parsing.parser import parse_pdf, parse_pdf_bytes
 from compliance_search.ingestion.run_report import (
@@ -22,11 +23,6 @@ from compliance_search.ingestion.run_report import (
     print_start,
     print_summary,
 )
-
-# The doc types the Docling chunker (chunking/chunker.py) supports
-SOURCE_DOC_TYPES = [
-    "regulation", "delegated_regulation", "implementing_regulation", "consolidated", "guideline", "circular",
-]
 
 SOURCE_ROOT = PDF_FOLDER
 OUTPUT_FOLDER = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl
@@ -66,7 +62,7 @@ def parseDocuments(documents: Iterable[DownloadedDocument]) -> Iterable[ParsedDo
 def main() -> None:
     pdf_files = sorted(
         pdf_path
-        for doc_type in SOURCE_DOC_TYPES
+        for doc_type in SUPPORTED_DOC_TYPES
         for pdf_path in (SOURCE_ROOT / doc_type).rglob("*.pdf")
     )
     print_start(pdf_files, SOURCE_ROOT, OUTPUT_FOLDER, REPOSITORY_ROOT)

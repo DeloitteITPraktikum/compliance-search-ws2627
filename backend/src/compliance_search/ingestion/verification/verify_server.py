@@ -50,6 +50,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from compliance_search.ingestion.chunking.chunker import PipelineTrace, trace_elements
 from compliance_search.ingestion.local_output import LOCAL_OUTPUT, PARSED_FOLDER, REPOSITORY_ROOT
+from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.verification.verify_viewer import (
     build_viewer_payload,
     page_filename,
@@ -61,10 +62,6 @@ ENV_FILE = REPOSITORY_ROOT / "setup" / ".env"
 VERIFY_ROOT = LOCAL_OUTPUT / "verify"
 DOCLING_ROOT = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl
 
-# The doc types the Docling pipeline (chunking/chunker.py) supports, the only ones listed
-PIPELINE_DOC_TYPES = (
-    "regulation", "delegated_regulation", "implementing_regulation", "consolidated", "guideline", "circular",
-)
 DOCUMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 LIST_TTL_SECONDS = 300
 
@@ -153,7 +150,7 @@ def source_from_env() -> DocumentSource | None:
 def supported_documents(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Active rows of a doc type with a pipeline, sorted by doc type, then id."""
     kept = [row for row in rows
-            if row.get("status") == "active" and row.get("doc_type") in PIPELINE_DOC_TYPES and row.get("id")]
+            if row.get("status") == "active" and row.get("doc_type") in SUPPORTED_DOC_TYPES and row.get("id")]
     return sorted(kept, key=lambda row: (row["doc_type"], row["id"]))
 
 

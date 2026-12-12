@@ -1,5 +1,6 @@
 import requests
 
+from compliance_search.clients.rest import database_api
 from compliance_search.ingestion.indexing import store_chunks
 from compliance_search.models import Chunk
 
@@ -37,9 +38,13 @@ class FakeDatabase:
         self.embedded = 0
 
     def search(self, session, supabaseUrl, table, filters, *, columns="*", limit=None, offset=None, timeout=30):
+        assert filters == {}
         if table == "documents":
+            assert columns == "id,status"
             rows = [{"id": documentId, "status": status} for documentId, status in self.documents.items()]
         else:
+            assert table == "chunks"
+            assert columns == "chunk_id,document_id,text_hash"
             rows = [
                 {"chunk_id": chunk.chunk_id, "document_id": chunk.document_id, "text_hash": chunk.text_hash}
                 for chunk in self.chunks.values()
@@ -68,7 +73,7 @@ class FakeDatabase:
 
 
 def useFakes(monkeypatch, database):
-    monkeypatch.setattr(store_chunks, "searchTableRows", database.search)
+    monkeypatch.setattr(database_api, "searchTableRows", database.search)
     monkeypatch.setattr(store_chunks, "insertTableRow", database.insert)
     monkeypatch.setattr(store_chunks, "deleteTableRow", database.delete)
     monkeypatch.setattr(store_chunks, "createEmbeddings", database.embed)

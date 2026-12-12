@@ -55,12 +55,12 @@ from compliance_search.ingestion.chunking.units.annexes import annex_units
 from compliance_search.ingestion.chunking.units.articles import article_units
 from compliance_search.ingestion.chunking.units.circulars import circular_units
 from compliance_search.ingestion.chunking.chunks import DEFAULT_MAX_CHARS, build_chunks_with_elements
-from compliance_search.ingestion.chunking.text.patterns import DEFAULT_DOC_TYPE, DOC_TYPES
+from compliance_search.ingestion.chunking.text.patterns import DEFAULT_DOC_TYPE
 from compliance_search.ingestion.chunking.units.draft import POSITION
 from compliance_search.ingestion.chunking.units.paragraphs import paragraph_units
 from compliance_search.ingestion.chunking.units.recitals import recital_units
 from compliance_search.ingestion.chunking.sections import GUIDELINE_SECTIONS, group_sections, label_sections
-from compliance_search.ingestion.models.document_types import DocumentType
+from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES, DocumentType
 from compliance_search.models import Chunk
 
 
@@ -100,7 +100,7 @@ def chunk_elements(elements: list[dict], metadata: dict, max_chars: int = DEFAUL
 def trace_elements(elements: list[dict], metadata: dict, max_chars: int = DEFAULT_MAX_CHARS) -> PipelineTrace:
     """Run the three steps and record, for every input element, what each step did to it."""
     doc_type = metadata.get("doc_type") or DEFAULT_DOC_TYPE
-    if doc_type not in DOC_TYPES:
+    if doc_type not in SUPPORTED_DOC_TYPES:
         raise ValueError(f"the Docling regulation chunker does not support doc_type {doc_type!r}")
 
     # Every element gets its position, so each block can name the elements it came from.

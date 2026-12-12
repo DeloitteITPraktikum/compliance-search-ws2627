@@ -1,16 +1,15 @@
 """Supabase REST and Storage API client."""
 
 import hashlib
-import json
-import math
-import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 import requests
 from compliance_search.clients.rest.general_rest_api import sendApiRequest
 
-# Standard table functions
+PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
+
+
 def insertTableRow(
     session: requests.Session,
     supabaseUrl: str,
@@ -143,61 +142,24 @@ def searchTableRows(
     return response.json()
 
 
-# Print every row in a table as formatted JSON.
-def printTable(
+def loadAllRows(
     session: requests.Session,
     supabaseUrl: str,
     table: str,
     *,
-    pageSize: int = 1000,
-    timeout: int = 30,
+    filters: Mapping[str, str] | None = None,
+    columns: str = "*",
 ) -> list[dict[str, Any]]:
-    """Fetch all rows in pages, print them as JSON, and return them.
-
-    Requests pages using increasing offsets until a page contains fewer than
-    ``pageSize`` rows. No ordering is specified, so stable row order is not
-    guaranteed by this helper.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Base URL of the Supabase project.
-        table: Name of the table to read.
-        pageSize: Number of rows to request per page.
-        timeout: Request timeout in seconds.
-
-    Returns:
-        All fetched row dictionaries in the order received.
-
-    Side Effects:
-        Writes the complete result as indented JSON to stdout.
-
-    Raises:
-        ValueError: If the table name or page size is invalid, or the response
-            body is not valid JSON.
-        requests.RequestException: If any page request fails.
-    """
-    if pageSize < 1:
-        raise ValueError("pageSize must be at least 1.")
-
+    """Read all matching rows, requesting pages until Supabase returns a short page."""
     rows: list[dict[str, Any]] = []
-    offset = 0
     while True:
         page = searchTableRows(
-            session,
-            supabaseUrl,
-            table,
-            {},
-            limit=pageSize,
-            offset=offset,
-            timeout=timeout,
+            session, supabaseUrl, table, filters or {},
+            columns=columns, limit=PAGE_SIZE, offset=len(rows),
         )
         rows.extend(page)
-        if len(page) < pageSize:
-            break
-        offset += pageSize
-
-    print(json.dumps(rows, indent=2, ensure_ascii=False))
-    return rows
+        if len(page) < PAGE_SIZE:
+            return rows
 
 
 # Delete rows identified by one exact column value.

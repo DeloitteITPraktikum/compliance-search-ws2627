@@ -45,7 +45,7 @@ uv run --env-file setup/.env --project backend python -m compliance_search.inges
 uv run --env-file setup/.env --project backend python -m compliance_search.ingestion.sync.update_chunks
 ```
 
-Both run the pipeline in memory and write no local files. The doc types `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` (EBA guidelines) and `circular` (BaFin circulars: MaRisk, BAIT, VAIT) are parsed and chunked (`SUPPORTED_DOC_TYPES` in `downloading/download.py`); the others are skipped.
+Both run the pipeline in memory and write no local files. The doc types `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` (EBA guidelines) and `circular` (BaFin circulars: MaRisk, BAIT, VAIT) are parsed and chunked ([SUPPORTED_DOC_TYPES](models/document_types.py)); the others are skipped.
 
 ## Run the steps one by one
 

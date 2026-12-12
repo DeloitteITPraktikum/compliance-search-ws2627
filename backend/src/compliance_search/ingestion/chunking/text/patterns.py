@@ -1,10 +1,10 @@
-"""Doc types and the text patterns that several chunking files share.
+"""Text patterns that several chunking files share.
 
 A pattern that only one file needs stands in that file, next to the function
 that uses it. Here are only:
 
-- the doc types the chunker supports, and SECTION_RULES: the start phrases of
-  the level-1 sections per doc type (sections.py, metadata.py)
+- SECTION_RULES: the start phrases of the level-1 sections per doc type
+  (sections.py, metadata.py)
 - the headings that start a recital, an article or an annex
 - a few patterns used by more than one step
 
@@ -15,11 +15,6 @@ from dataclasses import dataclass
 
 from compliance_search.ingestion.models.document_types import DocumentType
 
-# --- doc types ------------------------------------------------------------------------
-
-REGULATION_DOC_TYPES: tuple[DocumentType, ...] = ("regulation", "delegated_regulation", "implementing_regulation")
-# Every doc type this chunker supports
-DOC_TYPES: tuple[DocumentType, ...] = (*REGULATION_DOC_TYPES, "consolidated", "guideline", "circular")
 DEFAULT_DOC_TYPE: DocumentType = "implementing_regulation"
 
 

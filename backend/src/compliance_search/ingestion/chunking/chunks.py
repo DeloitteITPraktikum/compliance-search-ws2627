@@ -1,6 +1,6 @@
 """Step 3: units -> chunks of at most max_chars characters.
 
-build_chunks, per unit:
+build_chunks_with_elements, per unit:
 
     1. the context line: document title | headings | label – title   context_line
     2. pack the blocks into parts that fit the rest of the budget   pack
@@ -11,10 +11,6 @@ build_chunks, per unit:
 
 Units that share a key get -2, -3, … first (unique_keys), so every chunk_id
 is unique: <document id>#<unit key>#part-001.
-
-build_chunks_with_elements does the same and also returns, per chunk, the
-positions of the input elements in its blocks (Block.elements); the pipeline
-trace (chunker.py: trace_elements) uses it. The Chunk model stays as it is.
 """
 import hashlib
 from collections import Counter
@@ -29,14 +25,9 @@ DEFAULT_MAX_CHARS = 4000
 DEFAULT_OVERLAP_CHARS = 400
 
 
-def build_chunks(units: list[DraftUnit], metadata: dict, max_chars: int = DEFAULT_MAX_CHARS) -> list[Chunk]:
-    """The chunks of all units that have text, in order. metadata gives the document fields of every chunk."""
-    return [chunk for chunk, _ in build_chunks_with_elements(units, metadata, max_chars)]
-
-
 def build_chunks_with_elements(units: list[DraftUnit], metadata: dict,
                                max_chars: int = DEFAULT_MAX_CHARS) -> list[tuple[Chunk, set[int]]]:
-    """Like build_chunks, but every chunk comes with the positions of the input elements in its blocks.
+    """Return chunks in document order with their input element positions for the pipeline trace.
 
     Gives the units their final keys (unique_keys) on the way, so read unit.key only after this.
     """

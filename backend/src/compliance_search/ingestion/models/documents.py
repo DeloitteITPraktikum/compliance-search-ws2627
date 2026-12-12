@@ -8,12 +8,6 @@ class DownloadedDocument:
     metadata: dict[str, Any]
     pdf_bytes: bytes
 
-@dataclass
-class DownloadReport:
-    downloaded: list[str]
-    failed: list[str]
-    metadata: list[dict[str, Any]]
-    pdf_bytes: bytes
 
 @dataclass
 class ParsedDocument:
