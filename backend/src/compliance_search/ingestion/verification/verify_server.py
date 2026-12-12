@@ -107,11 +107,10 @@ class DocumentSource:
 
 
 def supabase_source(url: str, key: str) -> DocumentSource:
-    from compliance_search.clients.rest.database_api import downloadPdf
-    from compliance_search.clients.rest.general_rest_api import startSession
+    from compliance_search.clients.rest.database_api import createDatabaseSession, downloadPdf
     from compliance_search.ingestion.downloading.download import loadActiveDocuments
 
-    session = startSession(key, headers={"apikey": key})
+    session = createDatabaseSession(key)
     return DocumentSource("supabase", lambda: loadActiveDocuments(session, url),
                           lambda document_id: downloadPdf(session, url, document_id))
 

@@ -16,7 +16,7 @@ import os
 import sys
 
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
-from compliance_search.clients.rest.general_rest_api import startSession
+from compliance_search.clients.rest.database_api import createDatabaseSession
 from compliance_search.ingestion.downloading.download import (
     fetchActiveDocuments,
 )
@@ -75,10 +75,7 @@ def updateChunks(
     """
 
     # Create authenticated Supabase session.
-    session = startSession(
-        supabaseApiKey,
-        headers={"apikey": supabaseApiKey},
-    )
+    session = createDatabaseSession(supabaseApiKey)
 
     # Create embedding client used for chunk embeddings.
     embeddingClient = createOpenAIClient(apiKey=gatewayKey)

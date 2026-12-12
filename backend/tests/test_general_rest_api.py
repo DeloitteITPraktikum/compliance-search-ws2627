@@ -4,6 +4,7 @@ import pytest
 import requests
 
 import compliance_search.clients.rest.general_rest_api as restApi
+from compliance_search.clients.rest import database_api
 from compliance_search.clients.rest.general_rest_api import (
     RestApiConfigError,
     RestApiConnectionError,
@@ -84,6 +85,34 @@ def test_start_session_sets_bearer_auth_and_preserves_additional_headers():
 
     assert session.headers["Authorization"] == "Bearer test-key"
     assert session.headers["apikey"] == "test-key"
+
+
+def test_only_database_sessions_include_the_supabase_key():
+    with database_api.createDatabaseSession("database-key") as database, startSession("gateway-key") as docs:
+        assert database.headers["Authorization"] == "Bearer database-key"
+        assert database.headers["apikey"] == "database-key"
+        assert docs.headers["Authorization"] == "Bearer gateway-key"
+        assert "apikey" not in docs.headers
+
+
+def test_database_session_requires_a_key():
+    with pytest.raises(RuntimeError, match="API key is missing"):
+        database_api.createDatabaseSession("")
+
+
+@pytest.mark.parametrize("document_id", ["", "a/b", r"a\b"])
+def test_pdf_paths_reject_invalid_ids_before_making_a_request(document_id):
+    session = Mock()
+    with pytest.raises(ValueError, match="documentId"):
+        database_api.downloadPdf(session, "https://example.test", document_id)
+    session.request.assert_not_called()
+
+
+def test_table_names_are_validated_before_making_a_request():
+    session = Mock()
+    with pytest.raises(ValueError, match="table is invalid"):
+        database_api.searchTableRows(session, "https://example.test", "docs?select=*", {})
+    session.request.assert_not_called()
 
 
 def test_rate_limit_is_per_host(monkeypatch):

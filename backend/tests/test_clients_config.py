@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from compliance_search.clients.openai.embedding_api import createEmbeddings
+from compliance_search.clients.openai.embedding_api import createEmbedding, createEmbeddings
 from compliance_search.clients.clients_config import (
     DEFAULT_EMBEDDING_BATCH_SIZE,
     DEFAULT_EMBEDDING_DIMENSIONS,
@@ -96,6 +96,13 @@ def test_load_embedding_settings_uses_defaults(monkeypatch):
     assert settings.dimensions == DEFAULT_EMBEDDING_DIMENSIONS
 
 
+@pytest.mark.parametrize("size", ["0", "-1"])
+def test_embedding_batch_size_must_be_positive(monkeypatch, size):
+    monkeypatch.setenv("EMBEDDING_BATCH_SIZE", size)
+    with pytest.raises(ValueError, match="EMBEDDING_BATCH_SIZE"):
+        loadEmbeddingSettings()
+
+
 def test_load_embedding_settings_reads_environment(monkeypatch):
     monkeypatch.setenv("EMBEDDING_MODEL", "custom-embedding-model")
     monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "50")
@@ -106,6 +113,34 @@ def test_load_embedding_settings_reads_environment(monkeypatch):
     assert settings.model == "custom-embedding-model"
     assert settings.batchSize == 50
     assert settings.dimensions == 768
+
+
+def test_single_embedding_matches_one_item_batch(monkeypatch):
+    monkeypatch.setenv("EMBEDDING_MODEL", "test-model")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    client = Mock()
+    client.embeddings.create.return_value = Mock(data=[Mock(index=0, embedding=[1.0, 2.0])])
+
+    assert createEmbedding(client, "question") == [1.0, 2.0]
+    client.embeddings.create.assert_called_once_with(model="test-model", input=["question"])
+    assert createEmbeddings(client, ["question"]) == [[1.0, 2.0]]
+
+
+@pytest.mark.parametrize("text, error", [(None, TypeError), ("  ", ValueError)])
+def test_single_embedding_rejects_invalid_input_before_request(text, error):
+    client = Mock()
+    with pytest.raises(error):
+        createEmbedding(client, text)
+    client.embeddings.create.assert_not_called()
+
+
+@pytest.mark.parametrize("embed, texts", [(createEmbedding, "one"), (createEmbeddings, ["one"])])
+def test_embedding_rejects_wrong_vector_size(monkeypatch, embed, texts):
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    client = Mock()
+    client.embeddings.create.return_value = Mock(data=[Mock(index=0, embedding=[1.0])])
+    with pytest.raises(RuntimeError, match="Expected 2 embedding dimensions"):
+        embed(client, texts)
 
 
 def test_create_embeddings_uses_configured_model_dimensions_and_batch_size(
@@ -220,3 +255,13 @@ def test_load_openai_client_settings_requires_api_key(monkeypatch):
 
     with pytest.raises(RuntimeError, match="GATEWAY_KEY"):
         loadOpenAIClientSettings()
+
+
+def test_numeric_overrides_ignore_invalid_environment_values(monkeypatch):
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "invalid")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "invalid")
+
+    settings = loadOpenAIClientSettings(apiKey="test-key", timeout=10, maxRetries=0)
+
+    assert settings.timeoutSeconds == 10
+    assert settings.maxRetries == 0

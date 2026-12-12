@@ -1,3 +1,7 @@
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
 import requests
 
 from compliance_search.clients.rest import database_api
@@ -100,6 +104,52 @@ def test_row_has_one_column_per_chunk_field_plus_the_embedding():
     assert set(row) == set(Chunk.model_fields) | {"embedding_vector"}
     assert row["chunk_id"] == "32025R0301_EN#Article 5"
     assert len(row["embedding_vector"]) == 1024
+
+
+def embeddingResponse(count):
+    return SimpleNamespace(data=[
+        SimpleNamespace(index=i, embedding=[0.1]) for i in range(count)
+    ])
+
+
+@pytest.mark.parametrize("size, expected", [(None, [150, 150, 150]), ("120", [120, 120, 120, 90])])
+def test_indexing_uses_gateway_batch_size(monkeypatch, size, expected):
+    monkeypatch.delenv("EMBEDDING_BATCH_SIZE", raising=False)
+    if size is not None:
+        monkeypatch.setenv("EMBEDDING_BATCH_SIZE", size)
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1")
+    client = Mock()
+    client.embeddings.create.side_effect = lambda **kwargs: embeddingResponse(len(kwargs["input"]))
+    database = FakeDatabase()
+    monkeypatch.setattr(store_chunks, "insertTableRow", database.insert)
+    chunks = [makeChunk(f"Article {i}") for i in range(450)]
+
+    store_chunks.updateDocument(None, URL, client, chunks[0].document_id, chunks, {})
+
+    assert [len(call.kwargs["input"]) for call in client.embeddings.create.call_args_list] == expected
+    assert list(database.chunks) == [chunk.chunk_id for chunk in chunks]
+
+
+def test_later_embedding_failure_leaves_document_untouched(monkeypatch):
+    monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "100")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1")
+    client = Mock()
+    client.embeddings.create.side_effect = [
+        embeddingResponse(100),
+        RuntimeError("gateway unavailable"),
+    ]
+    insert, delete = Mock(), Mock()
+    monkeypatch.setattr(store_chunks, "insertTableRow", insert)
+    monkeypatch.setattr(store_chunks, "deleteTableRow", delete)
+    chunks = [makeChunk(f"Article {i}") for i in range(101)]
+    documentId = chunks[0].document_id
+    stored = {"obsolete": {"document_id": documentId, "text_hash": "old"}}
+
+    with pytest.raises(RuntimeError, match="gateway unavailable"):
+        store_chunks.updateDocument(None, URL, client, documentId, chunks, stored)
+
+    insert.assert_not_called()
+    delete.assert_not_called()
 
 
 def test_new_document_stores_all_its_chunks(monkeypatch):

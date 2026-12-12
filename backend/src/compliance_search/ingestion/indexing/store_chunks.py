@@ -33,7 +33,7 @@ Documents are processed one by one. If a document fails, its old chunks are
 not deleted, the error is printed and the next document continues.
 
 Each row is upserted on ``chunk_id`` with insertTableRow from database_api.py.
-Embeddings are created in batches of 100 chunks per gateway call.
+The embedding client batches requests according to EMBEDDING_BATCH_SIZE.
 """
 from collections.abc import Iterable
 import json
@@ -44,10 +44,14 @@ from typing import Any
 
 import requests
 
-from compliance_search.clients.rest.database_api import deleteTableRow, insertTableRow, loadAllRows
+from compliance_search.clients.rest.database_api import (
+    createDatabaseSession,
+    deleteTableRow,
+    insertTableRow,
+    loadAllRows,
+)
 from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
-from compliance_search.clients.rest.general_rest_api import startSession
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.models import Chunk
 from compliance_search.ingestion.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
@@ -55,7 +59,6 @@ from compliance_search.ingestion.local_output import CHUNKS_FOLDER, REPOSITORY_R
 CHUNKS_TABLE = os.environ.get("chunks_test", "chunks")
 DOCUMENTS_TABLE = "documents"
 ACTIVE = "active"
-BATCH_SIZE = 100  # chunks per embedding call
 
 
 def readChunks(chunksFolder: Path = CHUNKS_FOLDER) -> list[Chunk]:
@@ -143,39 +146,21 @@ def updateDocument(
     documentId: str,
     chunks: list[Chunk],
     stored: dict[str, dict[str, str]],
-    batchSize: int = BATCH_SIZE,
 ) -> dict[str, int]:
     """Bring the stored chunks of one document in line with its new chunks.
 
-    New and changed chunks are embedded and upserted first. Only if that worked,
-    chunks that no longer exist are deleted, so a failure never removes the old
-    version of a document.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Supabase project URL.
-        embeddingClient: OpenAI-compatible gateway client.
-        documentId: The document.
-        chunks: All new chunks of this document.
-        stored: Stored chunks from loadStoredChunks.
-        batchSize: Number of chunks per embedding call.
-
-    Returns:
-        Counts of stored and removed chunks.
-
-    Raises:
-        Exception: Any error of the gateway or Supabase; the caller reports it.
+    Compute all embeddings before writing any rows for this document. If an
+    upsert fails, earlier writes may remain, but stale rows are only deleted
+    after every upsert succeeds.
     """
     toStore = selectChunksToStore(chunks, stored)
     stale = findStaleChunkIds(documentId, chunks, stored)
 
-    for start in range(0, len(toStore), batchSize):
-        batch = toStore[start:start + batchSize]
-        embeddings = createEmbeddings(embeddingClient, [chunk.embedding_text for chunk in batch])
-        for chunk, embedding in zip(batch, embeddings):
-            insertTableRow(
-                session, supabaseUrl, CHUNKS_TABLE, buildRow(chunk, embedding), conflictColumn="chunk_id"
-            )
+    embeddings = createEmbeddings(embeddingClient, [chunk.embedding_text for chunk in toStore])
+    for chunk, embedding in zip(toStore, embeddings, strict=True):
+        insertTableRow(
+            session, supabaseUrl, CHUNKS_TABLE, buildRow(chunk, embedding), conflictColumn="chunk_id"
+        )
 
     for chunkId in stale:
         deleteTableRow(session, supabaseUrl, CHUNKS_TABLE, "chunk_id", chunkId)
@@ -271,7 +256,7 @@ def main() -> int:
     chunks = readChunks()
     print(f"Read {len(chunks)} chunks from {CHUNKS_FOLDER.relative_to(REPOSITORY_ROOT)}")
 
-    session = startSession(supabaseKey, headers={"apikey": supabaseKey})
+    session = createDatabaseSession(supabaseKey)
     report = updateAllChunks(session, supabaseUrl, createOpenAIClient(), chunks)
     print(json.dumps(report, indent=2))
     return 1 if report["documents_failed"] else 0

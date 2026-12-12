@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from compliance_search.clients.rest.database_api import (
+    createDatabaseSession,
     deletePdf,
     getTableField,
     insertTableRow,
@@ -30,10 +31,7 @@ def syncDocuments(
     succeeds.
     """
     documentSession = startSession(gatewayKey)
-    databaseSession = startSession(
-        supabaseApiKey,
-        headers={"apikey": supabaseApiKey},
-    )
+    databaseSession = createDatabaseSession(supabaseApiKey)
     documentResult = listDocuments(documentSession, docsUrl.rstrip("/"))
 
     downloaded = 0

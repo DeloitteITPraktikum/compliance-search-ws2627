@@ -32,8 +32,7 @@ from typing import Any
 import requests
 
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
-from compliance_search.clients.rest.database_api import downloadPdf, loadAllRows
-from compliance_search.clients.rest.general_rest_api import startSession
+from compliance_search.clients.rest.database_api import createDatabaseSession, downloadPdf, loadAllRows
 from compliance_search.ingestion.local_output import METADATA_FOLDER, PDF_FOLDER
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.models.documents import DownloadedDocument
@@ -148,7 +147,7 @@ def main() -> int:
         print("SUPABASE_URL or SUPABASE_API_KEY is missing. Add both to setup/.env.")
         return 1
 
-    session = startSession(supabaseKey, headers={"apikey": supabaseKey})
+    session = createDatabaseSession(supabaseKey)
     result = saveDocumentsLocally(session, supabaseUrl)
     print(json.dumps(result, indent=2))
     return 1 if result["failed"] else 0

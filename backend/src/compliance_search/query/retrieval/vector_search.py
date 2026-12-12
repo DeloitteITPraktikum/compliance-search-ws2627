@@ -16,7 +16,8 @@ import requests
 from compliance_search.clients.clients_config import loadDatabaseApiSettings
 from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
-from compliance_search.clients.rest.general_rest_api import sendApiRequest, startSession
+from compliance_search.clients.rest.database_api import createDatabaseSession
+from compliance_search.clients.rest.general_rest_api import sendApiRequest
 
 # Name der SQL-Funktion in Supabase, falls die umbenannt wird nur hier ändern
 MATCH_FUNCTION = "match_chunks"
@@ -39,7 +40,7 @@ def searchSimilarChunks(
     Der ähnlichste Chunk steht ganz vorne.
 
     Args:
-        session: Angemeldete Supabase-Session (startSession).
+        session: Angemeldete Supabase-Session (createDatabaseSession).
         supabaseUrl: Adresse des Supabase-Projekts.
         embedding: Der Vektor, zu dem ähnliche Chunks gesucht werden.
 
@@ -89,7 +90,7 @@ def main() -> int:
     embedding = createEmbeddings(createOpenAIClient(), [question])[0]
 
     # bei Supabase anmelden, genauso wie in store_chunks.py
-    session = startSession(settings.supabaseApiKey, headers={"apikey": settings.supabaseApiKey})
+    session = createDatabaseSession(settings.supabaseApiKey)
 
     # Vektorsuche ausführen und die gefundenen chunk_ids ausgeben
     chunkIds = searchSimilarChunks(session, settings.supabaseUrl, embedding)
