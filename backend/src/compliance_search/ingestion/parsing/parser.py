@@ -36,16 +36,25 @@ from compliance_search.ingestion.parsing.headings import (
 from compliance_search.ingestion.parsing.watermarks import find_watermarked_pages, watermark_free_copy
 
 
-def parse_pdf(
-    pdf_path: Path, settings: DoclingSettings | None = None, derotate: bool = True
-) -> list[dict]:
-    """Derotate sideways pages, remove watermarks, convert with Docling and extract the elements."""
+def create_converter(settings: DoclingSettings | None = None) -> DocumentConverter:
+    """Create one converter per sequential batch. Docling loads its models on first use."""
     settings = settings or DoclingSettings()
-    converter = DocumentConverter(
+    return DocumentConverter(
         format_options={
             InputFormat.PDF: PdfFormatOption(pipeline_options=settings.pipeline_options())
         }
     )
+
+
+def parse_pdf(
+    pdf_path: Path, settings: DoclingSettings | None = None, derotate: bool = True,
+    *, converter: DocumentConverter | None = None,
+) -> list[dict]:
+    """Convert one PDF using a batch converter or the supplied one-off settings."""
+    if converter is None:
+        converter = create_converter(settings)
+    elif settings is not None:
+        raise ValueError("Configure settings when creating the converter.")
     with tempfile.TemporaryDirectory() as tmp:
         # 1. Turn sideways pages upright
         rotations = find_sideways_pages(PdfReader(pdf_path)) if derotate else {}
@@ -66,9 +75,11 @@ def parse_pdf(
         return respace_letter_spaced(elements, source)
 
 
-def parse_pdf_bytes(pdf_bytes: bytes, *, derotate: bool = True) -> list[dict]:
+def parse_pdf_bytes(
+    pdf_bytes: bytes, *, derotate: bool = True, converter: DocumentConverter | None = None
+) -> list[dict]:
     """Parse a PDF held in memory (nightly sync): write it to a temporary file and call parse_pdf."""
     with tempfile.TemporaryDirectory() as tmp:
         pdf_path = Path(tmp) / "document.pdf"
         pdf_path.write_bytes(pdf_bytes)
-        return parse_pdf(pdf_path, derotate=derotate)
+        return parse_pdf(pdf_path, derotate=derotate, converter=converter)

@@ -1,4 +1,6 @@
 """parsing/main.py and chunking/main.py: the in-memory pipeline of the nightly sync."""
+from unittest.mock import Mock
+
 import pytest
 
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
@@ -32,7 +34,7 @@ METADATA = {"id": "32025R0301_EN", "family_id": "32025R0301", "version_date": "2
 # Does parseDocument hand the PDF bytes to Docling and keep the metadata?
 def test_parse_document_uses_docling(monkeypatch):
     calls = []
-    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf_bytes: calls.append(pdf_bytes) or ELEMENTS)
+    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf_bytes, *, converter: calls.append(pdf_bytes) or ELEMENTS)
 
     parsed = parsing_main.parseDocument(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
 
@@ -42,7 +44,11 @@ def test_parse_document_uses_docling(monkeypatch):
 
 # Does parseDocuments report a failing document and go on with the next one?
 def test_parse_documents_skips_failures(monkeypatch, capsys):
-    def parse(pdf_bytes):
+    factory = Mock()
+    monkeypatch.setattr(parsing_main, "create_converter", factory)
+
+    def parse(pdf_bytes, *, converter):
+        assert converter is factory.return_value
         if pdf_bytes == b"bad":
             raise RuntimeError("broken PDF")
         return ELEMENTS
@@ -53,13 +59,14 @@ def test_parse_documents_skips_failures(monkeypatch, capsys):
 
     parsed = list(parsing_main.parseDocuments(documents))
 
+    factory.assert_called_once()
     assert [document.metadata["id"] for document in parsed] == ["32025R0301_EN"]
     assert "could not parse BAD: broken PDF" in capsys.readouterr().out
 
 
 # Does parseDocument fail when Docling finds no text?
 def test_parse_document_without_elements_fails(monkeypatch):
-    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf_bytes: [])
+    monkeypatch.setattr(parsing_main, "parse_pdf_bytes", lambda pdf_bytes, *, converter: [])
 
     with pytest.raises(ValueError, match="no text"):
         parsing_main.parseDocument(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
@@ -92,3 +99,23 @@ def test_chunk_documents():
     assert [chunk.document_id for chunk in chunks] == ["32025R0301_EN"] * 2 + ["32025R0301_DE"] * 2
     with pytest.raises(ValueError, match="no recitals, articles, annexes, guideline paragraphs or circular"):
         chunking_main.chunkDocument(ParsedDocument(metadata=METADATA, elements=ELEMENTS[:2]))
+
+
+def test_local_parser_reuses_one_converter_per_run(monkeypatch, tmp_path):
+    folder = tmp_path / "circular"
+    folder.mkdir()
+    for name in ("first.pdf", "second.pdf"):
+        (folder / name).write_bytes(b"placeholder")
+    monkeypatch.setattr(parsing_main, "SOURCE_ROOT", tmp_path)
+    monkeypatch.setattr(parsing_main, "OUTPUT_FOLDER", tmp_path / "parsed")
+    monkeypatch.setattr(parsing_main, "REPOSITORY_ROOT", tmp_path)
+    factory = Mock(side_effect=[object(), object()])
+    parse = Mock(return_value=ELEMENTS)
+    monkeypatch.setattr(parsing_main, "create_converter", factory)
+    monkeypatch.setattr(parsing_main, "parse_pdf", parse)
+
+    parsing_main.main()
+    parsing_main.main()
+
+    first, second, third, fourth = [call.kwargs["converter"] for call in parse.call_args_list]
+    assert first is second and third is fourth and first is not third

@@ -25,11 +25,16 @@ The SHA-256 fingerprint includes:
 Unrelated metadata, including corrected_by, outdated_by
 and last_synced_at, does not affect the fingerprint.
 
-Unchanged documents with existing chunks are skipped
-before PDF download, parsing and chunking.
+Before downloading a PDF from Supabase, the indexer checks that the
+document has a PDF hash, its fingerprint matches, and the number of stored
+chunks equals the positive `documents.indexed_chunk_count` saved on the
+last successful run. A missing count or a mismatch triggers reprocessing.
+This catches missing or extra chunks, but cannot detect a replacement that
+keeps the count unchanged.
 
-New documents, changed documents and documents without
-stored chunks are processed.
+The nightly job creates a Docling converter only when a PDF needs parsing
+and reuses it for the rest of the run. The standalone parser also shares a
+converter across its batch and still processes every local PDF.
 
 Increase CHUNKER_VERSION when parsing or chunking
 behaviour changes.
@@ -56,19 +61,19 @@ consume API resources and modify the live database.
 
 ## Chunk storage
 
-The text_hash and chunker_version determine which
-chunks need to be updated.
+New chunks and changes to `text_hash` or `chunker_version` require
+embeddings. When only metadata changes, the indexer patches the changed
+fields, including page references and version dates, and keeps the vector.
 
-The fingerprint is updated only after successful
-chunk storage for the individual document.
+The indexer saves the fingerprint and chunk count in a single update
+after all writes and removals for that document have succeeded.
 
 Failed documents are retried during the next sync.
 
 Inactive documents lose their chunks even if no active
 documents require processing.
 
-Document metadata upserts exclude indexed_fingerprint
-to preserve the last successful processing state.
+Document metadata upserts exclude both indexing fields.
 
 ## Error handling and status
 
@@ -81,11 +86,12 @@ not necessarily successful chunk processing.
 
 ## Deployment
 
-Apply the indexed_fingerprint migration before enabling
-the updated synchronization code.
+Apply the [fingerprint migration](../../db/migrations/20261209170000_add_indexed_fingerprint.sql)
+and the [chunk count migration](../../db/migrations/20261212120000_add_indexed_chunk_count.sql)
+before enabling the updated synchronization code.
 
-The first run may process all active supported documents
-because existing fingerprints are initially NULL.
+The first run rechecks all active supported documents with a NULL count,
+including those with existing fingerprints. This also repairs stale citations.
 
 Verify document coverage and confirm that a second run
 without changes skips previously processed documents.

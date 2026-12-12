@@ -1,6 +1,6 @@
 """Parse PDFs with Docling: PDF -> elements in reading order.
 
-The nightly sync parses in memory with parseDocuments (ingestion/sync/update_chunks.py).
+The nightly sync calls parseDocument for each PDF that needs indexing.
 Run by hand, main() reads out/pdfs/<doc_type>/<id>.pdf (written by
 ingestion/downloading/download.py) and writes
 out/parsed/docling/<doc_type>/<id>/elements.jsonl, which chunking/main.py reads:
@@ -12,9 +12,11 @@ import time
 from collections.abc import Iterable
 from pathlib import Path
 
+from docling.document_converter import DocumentConverter
+
 from compliance_search.ingestion.local_output import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
-from compliance_search.ingestion.parsing.parser import parse_pdf, parse_pdf_bytes
+from compliance_search.ingestion.parsing.parser import create_converter, parse_pdf, parse_pdf_bytes
 from compliance_search.ingestion.run_report import (
     RunStats,
     print_document,
@@ -45,9 +47,9 @@ def write_elements(elements: list[dict], out_path: Path) -> None:
             f.write(json.dumps(el, ensure_ascii=False) + "\n")
 
 
-def parseDocument(document: DownloadedDocument) -> ParsedDocument:
+def parseDocument(document: DownloadedDocument, *, converter: DocumentConverter | None = None) -> ParsedDocument:
     """Parse a downloaded document completely in memory."""
-    elements = parse_pdf_bytes(document.pdf_bytes)
+    elements = parse_pdf_bytes(document.pdf_bytes, converter=converter)
     if not elements:
         raise ValueError("Docling found no text")
     return ParsedDocument(metadata=document.metadata, elements=elements)
@@ -55,9 +57,10 @@ def parseDocument(document: DownloadedDocument) -> ParsedDocument:
 
 def parseDocuments(documents: Iterable[DownloadedDocument]) -> Iterable[ParsedDocument]:
     """Parse downloaded documents and yield the parsed results; a failing document is reported and skipped."""
+    converter = create_converter()
     for document in documents:
         try:
-            yield parseDocument(document)
+            yield parseDocument(document, converter=converter)
         except Exception as error:  # noqa: BLE001 - report the document and go on with the next one
             documentId = document.metadata.get("id", "<unknown>")
             print(f"ERROR: could not parse {documentId}: {error}")
@@ -72,13 +75,14 @@ def main() -> None:
     print_start(pdf_files, SOURCE_ROOT, OUTPUT_FOLDER, REPOSITORY_ROOT)
 
     run = RunStats(total=len(pdf_files))
+    converter = create_converter()
     for number, pdf_path in enumerate(pdf_files, start=1):
         document_id = pdf_path.stem
         doc_type = pdf_path.relative_to(SOURCE_ROOT).parts[0]
         output = elements_path(doc_type, document_id)
         start = time.perf_counter()
         try:
-            elements = parse_pdf(pdf_path)
+            elements = parse_pdf(pdf_path, converter=converter)
             if not elements:
                 raise ValueError("Docling found no text")
             write_elements(elements, output)
