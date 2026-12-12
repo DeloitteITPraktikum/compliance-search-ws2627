@@ -7,7 +7,7 @@ from compliance_search.ingestion.grader_keys import normalize_article
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.chunking.chunker import chunk_elements
 from compliance_search.ingestion.chunking.chunk_documents import read_elements
-from compliance_search.ingestion.chunking.chunks import pack, split_text
+from compliance_search.ingestion.chunking.chunks import pack, render, split_text
 from compliance_search.ingestion.chunking.metadata import infer_metadata
 from compliance_search.ingestion.chunking.units.draft import Block
 from compliance_search.ingestion.chunking.units.tables import markdown_header
@@ -211,6 +211,29 @@ def test_annex_table_split_repeats_header():
     assert all(chunk.text.startswith("| Type of entity | List of activities |") for chunk in chunks)
     assert all(len(chunk.embedding_text) <= 4000 for chunk in chunks)
     assert [chunk.chunk_id for chunk in chunks][:2] == ["32024R2956_EN#annex#II#part-001", "32024R2956_EN#annex#II#part-002"]
+
+
+@pytest.mark.parametrize("first_header, second_header, expected", [
+    (None, None, "A\n\nB"),
+    (None, "H", "A\n\nH\nB"),
+    ("H", None, "H\nA\n\nB"),
+    ("H", "H", "H\nA\nB"),
+    ("H", "K", "H\nA\n\nK\nB"),
+])
+def test_pack_counts_separators_and_table_headers_at_the_limit(first_header, second_header, expected):
+    blocks = [Block("A", {1}, first_header), Block("B", {2}, second_header)]
+
+    assert [render(part) for part in pack(blocks, len(expected))] == [expected]
+    first, second = pack(blocks, len(expected) - 1)
+    assert render(first) == (f"{first_header}\nA" if first_header else "A")
+    assert render(second) == (f"{second_header}\nB" if second_header else "B")
+
+
+def test_pack_repeats_the_header_and_counts_it_again_after_a_split():
+    rows = [Block(value, {1}, "Header") for value in "ABCDE"]
+    parts = pack(rows, limit=len("Header\nA\nB"))
+
+    assert [render(part) for part in parts] == ["Header\nA\nB", "Header\nC\nD", "Header\nE"]
 
 
 @pytest.mark.parametrize("remaining", [0, -1])

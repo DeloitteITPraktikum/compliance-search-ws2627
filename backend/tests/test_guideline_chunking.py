@@ -81,6 +81,15 @@ def test_guideline_sections():
     assert trace.elements[5].drop_reason == "document index"
 
 
+def test_only_the_actual_guideline_title_starts_the_section():
+    elements = [heading("Contents"), element("4. Guidelines on testing ... 8"),
+                element("4. Guidelines on testing", "list_item"), element("4. Guidelines on testing", "title")]
+
+    trace = trace_elements(elements, metadata())
+
+    assert [row.section for row in trace.elements] == ["contents", "contents", "contents", "guidelines"]
+
+
 # Do the headings go from the section over Title and numbered section to the sub-section (DE)?
 def test_heading_hierarchy():
     guidelines = [heading("Titel I - Verhältnismäßigkeit", 8), heading("1 Verhältnismäßigkeit", 8),

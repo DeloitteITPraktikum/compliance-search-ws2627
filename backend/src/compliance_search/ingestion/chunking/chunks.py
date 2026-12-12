@@ -94,6 +94,14 @@ def context_line(metadata: dict, unit: DraftUnit) -> str:
     return " | ".join([metadata["title"], *unit.headings, heading])
 
 
+def block_prefix(block: Block, previous: Block | None) -> str:
+    """The separator and any table header needed before this block in the same chunk."""
+    if block.table_header and previous is not None and previous.table_header == block.table_header:
+        return "\n"
+    separator = "\n\n" if previous is not None else ""
+    return separator + block.table_header + "\n" if block.table_header else separator
+
+
 def pack(blocks: list[Block], limit: int) -> list[list[Block]]:
     """Group blocks into parts whose rendered text fits ``limit`` characters.
 
@@ -103,24 +111,27 @@ def pack(blocks: list[Block], limit: int) -> list[list[Block]]:
     """
     parts: list[list[Block]] = []
     current: list[Block] = []
+    used = 0
     for block in blocks:
-        if len(render([block])) > limit:
-            if current:
-                parts.append(current)
-                current = []
-            header_chars = len(block.table_header) + 1 if block.table_header else 0
-            text_limit = limit - header_chars
+        prefix = block_prefix(block, current[-1] if current else None)
+        if current and used + len(prefix) + len(block.text) > limit:
+            parts.append(current)
+            current = []
+            used = 0
+            # A row starting a new chunk needs its table header again.
+            prefix = block_prefix(block, None)
+
+        text_limit = limit - len(prefix)
+        if len(block.text) > text_limit:
             if text_limit <= 0:
                 raise ValueError(f"Page {min(block.pages)}: table header leaves no room for row text "
-                                 f"({header_chars} characters required, {limit} available)")
+                                 f"({len(prefix)} characters required, {limit} available)")
             note(block.elements, "block_cut")
             for piece in split_text(block.text, text_limit, DEFAULT_OVERLAP_CHARS):
                 parts.append([Block(piece, block.pages, block.table_header, block.elements)])
             continue
-        if current and len(render(current + [block])) > limit:
-            parts.append(current)
-            current = []
         current.append(block)
+        used += len(prefix) + len(block.text)
     if current:
         parts.append(current)
     return parts
@@ -128,17 +139,12 @@ def pack(blocks: list[Block], limit: int) -> list[list[Block]]:
 
 def render(blocks: list[Block]) -> str:
     """Paragraphs separated by a blank line; table rows under their header."""
-    lines = []
+    pieces = []
     previous = None
     for block in blocks:
-        if block.table_header and previous is not None and previous.table_header == block.table_header:
-            lines.append("\n" + block.text)
-        elif block.table_header:
-            lines.append(("\n\n" if lines else "") + block.table_header + "\n" + block.text)
-        else:
-            lines.append(("\n\n" if lines else "") + block.text)
+        pieces.extend((block_prefix(block, previous), block.text))
         previous = block
-    return "".join(lines)
+    return "".join(pieces)
 
 
 # --- cutting one block that is too long ---------------------------------------------------
