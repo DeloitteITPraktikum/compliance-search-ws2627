@@ -1,6 +1,6 @@
-# Backend: Konsolenanfragen
+# Embedding-Demo in der Konsole
 
-Dieses Dokument beschreibt, wie eine Frage über die Konsole eingegeben und anschließend im Backend weiterverarbeitet wird.
+Die Demo berechnet den Embedding-Vektor einer Frage und zeigt ihn in der Konsole an. Die Quellenangaben sind feste Beispiele. Die Demo führt keine Suche aus.
 
 ## Voraussetzungen
 
@@ -34,13 +34,13 @@ Die `.env`-Datei enthält vertrauliche Zugangsdaten und darf nicht committed wer
 Aus dem Verzeichnis `backend` kann der Konsolenablauf mit folgendem Befehl gestartet werden:
 
 ```powershell
-uv run --env-file "../setup/.env" python -m compliance_search.query.answer.firstanswer
+uv run --env-file "../setup/.env" python -m compliance_search.query.answer.embedding_demo
 ```
 
 Falls die relative Pfadangabe in der lokalen Umgebung nicht funktioniert, kann ein absoluter Pfad verwendet werden:
 
 ```powershell
-uv run --env-file "C:/Users/<Benutzername>/source/repos/<Repository>/setup/.env" python -m compliance_search.query.answer.firstanswer
+uv run --env-file "C:/Users/<Benutzername>/source/repos/<Repository>/setup/.env" python -m compliance_search.query.answer.embedding_demo
 ```
 
 Danach fragt das Programm zunächst nach der Sprache:
@@ -75,9 +75,9 @@ Die Verarbeitung besteht aktuell aus folgenden Schritten:
 1. `retrieve_question()` in `question/question_retrieval.py` liest Sprache und Frage aus der Konsole.
 2. Die Eingabe wird bereinigt. Ein abschließendes Fragezeichen wird entfernt.
 3. Die Frage wird als `AskRequest` aus `models.py` zurückgegeben. Dadurch wird die Frage als nichtleerer String validiert.
-4. `answer_from_terminal()` in `query/answer/firstanswer.py` übernimmt die Frage aus dem `AskRequest`.
+4. `answer_from_terminal()` in `query/answer/embedding_demo.py` übernimmt die Frage aus dem `AskRequest`.
 5. `answer_question(question)` erstellt einen Embedding-Client.
-6. `createEmbedding(...)` sendet die Frage an die Embedding-API.
+6. `create_embedding(...)` sendet die Frage an die Embedding-API.
 7. Die API liefert einen Vektor mit 1024 Gleitkommawerten zurück.
 8. Der Vektor wird aktuell in einem `AskResponse` ausgegeben.
 
@@ -89,7 +89,7 @@ Konsole
   -> (Sprache, AskRequest)
   -> answer_from_terminal()
   -> answer_question(request.question)
-  -> createEmbedding(...)
+  -> create_embedding(...)
   -> AskResponse
 ```
 
@@ -133,7 +133,7 @@ Answer: Embedding für die Frage wurde erstellt und lautet [0.0123, -0.0841, ...
 Die Terminal-Abfrage kann auch aus einem anderen Python-Modul verwendet werden:
 
 ```python
-from compliance_search.query.answer.firstanswer import answer_from_terminal
+from compliance_search.query.answer.embedding_demo import answer_from_terminal
 
 language, response = answer_from_terminal()
 
@@ -144,26 +144,15 @@ print(response.answer)
 Wenn die Frage bereits vorliegt, kann die Terminal-Abfrage übersprungen werden:
 
 ```python
-from compliance_search.query.answer.firstanswer import answer_question
+from compliance_search.query.answer.embedding_demo import answer_question
 
 response = answer_question("Welche Anforderungen gelten für TLPT?")
 print(response.answer)
 ```
 
-Das ist insbesondere für die spätere API-Anbindung wichtig. Die Funktion `answer_question()` verwendet kein `input()`, sondern erhält die Frage als Parameter. Dadurch kann sie sowohl von einer Konsolenoberfläche als auch von einem HTTP-Endpunkt verwendet werden.
+## Abgrenzung zur API
 
-## Aktueller Entwicklungsstand
-
-Der aktuelle Ablauf erzeugt und zeigt nur das Embedding der Frage. Eine echte Antwortgenerierung aus Dokumentpassagen ist noch nicht angeschlossen.
-
-Die Werte `citations` und `retrieved` in `firstanswer.py` enthalten derzeit Beispielwerte. Für die vollständige Verarbeitung müssen später noch folgende Schritte ergänzt werden:
-
-1. relevante Dokumentpassagen anhand des Frage-Embeddings suchen,
-2. die gefundenen Passagen an die Antwortgenerierung übergeben,
-3. die generierte Antwort mit den tatsächlichen Quellen in `AskResponse` eintragen.
-
-Die FastAPI-Anwendung verwendet derzeit noch den Platzhalter in `query/answer/placeholder.py`. Soll die API ebenfalls den Embedding-Ablauf verwenden, muss der Import in `api/app.py` auf `firstanswer` geändert werden:
-
-```python
-from compliance_search.query.answer.firstanswer import answer_question
-```
+Die Route [POST /ask](../../api/app.py) verwendet weiterhin den [Platzhalter](placeholder.py).
+Die [Embedding-Demo](embedding_demo.py) lässt sich unabhängig davon ausführen.
+Für eine Antwort mit echten Quellen fehlen noch die Suche nach passenden Textstellen,
+die Antwortgenerierung und die Zuordnung der Zitate.

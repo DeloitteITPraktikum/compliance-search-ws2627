@@ -3,12 +3,12 @@
 A unit is one citable piece of the document: a recital, an article, an annex
 part, one column definition or one EU template (recitals.py, articles.py,
 annexes.py). Its text is a list of blocks: paragraphs and table rows. Step 3
-(chunking/chunks.py) packs the blocks into chunks and only splits a unit between blocks.
+(chunking/chunks.py) packs whole blocks together, splitting a block only if it cannot fit alone.
 
-Every block also remembers the positions of the input elements it came from
+During verification, blocks remember the positions of their input elements
 (Block.elements), so the pipeline trace (chunker.py: trace_elements) can tell
-which unit and chunk an element ended in. chunker.py stores the position in
-each element under POSITION before step 1.
+which unit and chunk an element ended in. Only trace_elements adds POSITION
+to copies of the input elements before step 1.
 """
 from dataclasses import dataclass, field
 
@@ -22,7 +22,7 @@ POSITION = "position"
 
 @dataclass
 class Block:
-    """One paragraph or table row of a unit. A unit is split only between blocks."""
+    """One paragraph or table row of a unit."""
 
     text: str
     pages: set[int]
@@ -49,7 +49,7 @@ def element_pages(element: dict) -> set[int]:
 
 
 def element_positions(element: dict) -> set[int]:
-    """The position of the element in the input list, as a set; empty if it has none (elements built in tests)."""
+    """The position of the element in the input list, as a set; empty outside verification."""
     return {element[POSITION]} if POSITION in element else set()
 
 

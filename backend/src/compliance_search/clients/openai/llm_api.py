@@ -7,7 +7,7 @@ from openai import OpenAI
 
 from compliance_search.clients.openai.general_openai_api import (
     OpenAIResponseError,
-    runOpenAIRequest,
+    run_openai_request,
 )
 from compliance_search.clients.clients_config import LlmSettings
 
@@ -27,7 +27,7 @@ def send_messages(
         raise ValueError("messages must not be empty.")
 
     start = time.perf_counter()
-    response = runOpenAIRequest(
+    response = run_openai_request(
         client,
         settings.model,
         lambda: client.chat.completions.create(

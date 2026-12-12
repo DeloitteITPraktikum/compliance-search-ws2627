@@ -22,19 +22,19 @@ def test_metadata_upsert_preserves_indexed_fingerprint(monkeypatch, status):
         "indexed_chunk_count": 7,
     }
 
-    monkeypatch.setattr(sync, "startSession", Mock())
+    monkeypatch.setattr(sync, "start_session", Mock())
     monkeypatch.setattr(
-        sync, "listDocuments",
+        sync, "list_documents",
         Mock(return_value={"documents": [metadata]})
     )
     monkeypatch.setattr(
-        sync, "getTableField",
+        sync, "get_table_field",
         Mock(return_value="unchanged-hash")
     )
     monkeypatch.setattr(
-        sync, "pdfExists", Mock(return_value=True)
+        sync, "pdf_exists", Mock(return_value=True)
     )
-    monkeypatch.setattr(sync, "deletePdf", Mock())
+    monkeypatch.setattr(sync, "delete_pdf", Mock())
 
     def upsert(session, url, table, row, **kwargs):
         assert "indexed_fingerprint" not in row
@@ -42,9 +42,9 @@ def test_metadata_upsert_preserves_indexed_fingerprint(monkeypatch, status):
         stored.update(row)
         return [stored]
 
-    monkeypatch.setattr(sync, "insertTableRow", upsert)
+    monkeypatch.setattr(sync, "insert_table_row", upsert)
 
-    sync.syncDocuments(
+    sync.sync_documents(
         "https://example.invalid",
         "fake-gateway",
         "https://example.invalid",
@@ -58,10 +58,10 @@ def test_metadata_upsert_preserves_indexed_fingerprint(monkeypatch, status):
 def test_indexing_state_is_written_in_one_request(monkeypatch):
     send = Mock()
     send.return_value.json.return_value = [{"id": "DOC_EN"}]
-    monkeypatch.setattr(database_api, "sendApiRequest", send)
+    monkeypatch.setattr(database_api, "send_api_request", send)
     state = {"indexed_fingerprint": "new", "indexed_chunk_count": 8}
 
-    rows = database_api.updateTableFields(
+    rows = database_api.update_table_fields(
         None, "https://example.invalid", "documents", "id", "DOC_EN", state, columns="id"
     )
 

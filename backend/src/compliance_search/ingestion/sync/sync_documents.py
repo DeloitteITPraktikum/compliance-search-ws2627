@@ -4,19 +4,20 @@ import hashlib
 from datetime import datetime, timezone
 
 from compliance_search.clients.rest.database_api import (
-    deletePdf,
-    getTableField,
-    insertTableRow,
-    pdfExists,
-    uploadPdf,
+    create_database_session,
+    delete_pdf,
+    get_table_field,
+    insert_table_row,
+    pdf_exists,
+    upload_pdf,
 )
-from compliance_search.clients.rest.document_api import downloadDocuments, listDocuments
-from compliance_search.clients.rest.general_rest_api import startSession
+from compliance_search.clients.rest.document_api import download_documents, list_documents
+from compliance_search.clients.rest.general_rest_api import start_session
 
 DOCUMENTS_TABLE = "documents"
 
 
-def syncDocuments(
+def sync_documents(
     docsUrl: str,
     gatewayKey: str,
     supabaseUrl: str,
@@ -28,12 +29,9 @@ def syncDocuments(
     upserted by document ID, with ``last_synced_at`` set after its file work
     succeeds.
     """
-    documentSession = startSession(gatewayKey)
-    databaseSession = startSession(
-        supabaseApiKey,
-        headers={"apikey": supabaseApiKey},
-    )
-    documentResult = listDocuments(documentSession, docsUrl.rstrip("/"))
+    documentSession = start_session(gatewayKey)
+    databaseSession = create_database_session(supabaseApiKey)
+    documentResult = list_documents(documentSession, docsUrl.rstrip("/"))
 
     downloaded = 0
     skipped = 0
@@ -49,14 +47,14 @@ def syncDocuments(
         row.pop("indexed_fingerprint", None)
         row.pop("indexed_chunk_count", None)
         if remoteMetadata.get("status") == "deleted":
-            deletePdf(
+            delete_pdf(
                 databaseSession,
                 supabaseUrl,
                 documentId,
             )
 
             row["last_synced_at"] = datetime.now(timezone.utc).isoformat()
-            insertTableRow(
+            insert_table_row(
                 databaseSession,
                 supabaseUrl,
                 DOCUMENTS_TABLE,
@@ -68,7 +66,7 @@ def syncDocuments(
 
         remoteSha256 = remoteMetadata.get("sha256")
         try:
-            storedSha256 = getTableField(
+            storedSha256 = get_table_field(
                 databaseSession,
                 supabaseUrl,
                 DOCUMENTS_TABLE,
@@ -81,20 +79,20 @@ def syncDocuments(
 
         shouldDownload = remoteSha256 is None or storedSha256 != remoteSha256
         if not shouldDownload:
-            shouldDownload = not pdfExists(
+            shouldDownload = not pdf_exists(
                 databaseSession,
                 supabaseUrl,
                 documentId,
             )
 
         if shouldDownload:
-            pdfData = downloadDocuments(documentSession, docsUrl.rstrip("/"), documentId)
+            pdfData = download_documents(documentSession, docsUrl.rstrip("/"), documentId)
             downloadedSha256 = hashlib.sha256(pdfData).hexdigest()
             if remoteSha256 is not None and downloadedSha256 != remoteSha256:
                 raise ValueError(
                     f"Downloaded PDF hash does not match metadata for {documentId}."
                 )
-            uploadPdf(
+            upload_pdf(
                 databaseSession,
                 supabaseUrl,
                 pdfData,
@@ -105,7 +103,7 @@ def syncDocuments(
             skipped += 1
 
         row["last_synced_at"] = datetime.now(timezone.utc).isoformat()
-        insertTableRow(
+        insert_table_row(
             databaseSession,
             supabaseUrl,
             DOCUMENTS_TABLE,

@@ -2,8 +2,8 @@
 
 import json
 
-from compliance_search.clients.clients_config import loadLlmSettings
-from compliance_search.clients.openai.general_openai_api import createOpenAIClient
+from compliance_search.clients.clients_config import load_llm_settings
+from compliance_search.clients.openai.general_openai_api import create_openai_client
 from compliance_search.clients.openai.llm_api import send_messages
 from compliance_search.models import Chunk
 from compliance_search.query.retrieval.prompt_builder import (
@@ -59,8 +59,8 @@ def check_answer(raw_answer: str, should_refuse: bool) -> str:
 
 
 def main() -> None:
-    settings = loadLlmSettings()
-    client = createOpenAIClient()
+    settings = load_llm_settings()
+    client = create_openai_client()
 
     for question, should_refuse in TEST_CASES:
         messages = build_messages(question, [TLPT_CHUNK])

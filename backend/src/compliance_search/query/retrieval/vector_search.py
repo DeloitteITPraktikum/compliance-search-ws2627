@@ -13,10 +13,11 @@ from typing import Sequence
 
 import requests
 
-from compliance_search.clients.clients_config import loadDatabaseApiSettings
-from compliance_search.clients.openai.embedding_api import createEmbeddings
-from compliance_search.clients.openai.general_openai_api import createOpenAIClient
-from compliance_search.clients.rest.general_rest_api import sendApiRequest, startSession
+from compliance_search.clients.clients_config import load_database_api_settings
+from compliance_search.clients.openai.embedding_api import create_embeddings
+from compliance_search.clients.openai.general_openai_api import create_openai_client
+from compliance_search.clients.rest.database_api import create_database_session
+from compliance_search.clients.rest.general_rest_api import send_api_request
 
 # Name der SQL-Funktion in Supabase, falls die umbenannt wird nur hier ändern
 MATCH_FUNCTION = "match_chunks"
@@ -29,7 +30,7 @@ MIN_SIMILARITY = 0.7
 TIMEOUT_SECONDS = 30
 
 
-def searchSimilarChunks(
+def search_similar_chunks(
     session: requests.Session,
     supabaseUrl: str,
     embedding: Sequence[float],
@@ -39,7 +40,7 @@ def searchSimilarChunks(
     Der ähnlichste Chunk steht ganz vorne.
 
     Args:
-        session: Angemeldete Supabase-Session (startSession).
+        session: Angemeldete Supabase-Session (create_database_session).
         supabaseUrl: Adresse des Supabase-Projekts.
         embedding: Der Vektor, zu dem ähnliche Chunks gesucht werden.
 
@@ -55,7 +56,7 @@ def searchSimilarChunks(
         raise ValueError("embedding must not be empty.")
 
     # SQL-Funktion aufrufen, Supabase stellt sie unter /rest/v1/rpc/<name> bereit
-    response = sendApiRequest(
+    response = send_api_request(
         session,
         "POST",
         f"{supabaseUrl.rstrip('/')}/rest/v1/rpc/{MATCH_FUNCTION}",
@@ -83,16 +84,16 @@ def main() -> int:
     question = " ".join(sys.argv[1:])
 
     # Zugangsdaten für Supabase aus der .env laden
-    settings = loadDatabaseApiSettings()
+    settings = load_database_api_settings()
 
     # aus der Frage ein Embedding machen, genauso wie bei den Chunks
-    embedding = createEmbeddings(createOpenAIClient(), [question])[0]
+    embedding = create_embeddings(create_openai_client(), [question])[0]
 
     # bei Supabase anmelden, genauso wie in store_chunks.py
-    session = startSession(settings.supabaseApiKey, headers={"apikey": settings.supabaseApiKey})
+    session = create_database_session(settings.supabaseApiKey)
 
     # Vektorsuche ausführen und die gefundenen chunk_ids ausgeben
-    chunkIds = searchSimilarChunks(session, settings.supabaseUrl, embedding)
+    chunkIds = search_similar_chunks(session, settings.supabaseUrl, embedding)
     print(f"Found {len(chunkIds)} chunks:")
     for chunkId in chunkIds:
         print(chunkId)
