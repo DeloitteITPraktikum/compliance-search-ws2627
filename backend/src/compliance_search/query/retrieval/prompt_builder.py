@@ -1,4 +1,7 @@
-"""System prompt and user message builder for LLM requests (DEL-110)."""
+"""Build chat messages from a question and its retrieved passages."""
+
+from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape
 
 from compliance_search.models import Chunk
 
@@ -31,18 +34,44 @@ Respond only with valid JSON in this format:
 Example of a refusal:
 {{"answer": "{REFUSAL_EN}", "sources": []}}
 """
-def build_user_message(question: str, chunks: list[Chunk]) -> str:
-    """Build the user message: numbered passages with their source, then the question.
 
-    The passage numbers are what the model cites as [n] and in "sources".
-    """
+
+def format_chunk(number: int, chunk: Chunk) -> str:
+    """Keep the citation number and the exact chunk ID together."""
+    if chunk.page_start == chunk.page_end:
+        pages = str(chunk.page_start)
+    else:
+        pages = f"{chunk.page_start}-{chunk.page_end}"
+
+    passage = ET.Element(
+        "passage",
+        id=str(number),
+        source=chunk.chunk_id,
+        document=chunk.document_id,
+        version=chunk.version,
+        article=chunk.label,
+        pages=pages,
+    )
+    passage.text = f"\n{chunk.text}\n"
+    return ET.tostring(passage, encoding="unicode")
+
+
+def build_user_message(question: str, chunks: list[Chunk]) -> str:
+    """Build the user message: numbered passages, then the question."""
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError("question must be a non-empty string.")
+
     passages = "\n".join(
-        f'<passage id="{number}" document="{chunk.document_id}" '
-        f'version="{chunk.version}" article="{chunk.label}">\n'
-        f"{chunk.text}\n"
-        f"</passage>"
-        for number, chunk in enumerate(chunks, start=1)
+        format_chunk(number, chunk) for number, chunk in enumerate(chunks, start=1)
     )
     # The word "JSON" must appear in the user message,
     # otherwise the gateway rejects JSON mode.
-    return f"{passages}\n\n<question>{question}</question>\n\nAnswer in JSON."
+    return f"{passages}\n\n<question>{escape(question.strip())}</question>\n\nAnswer in JSON."
+
+
+def build_messages(question: str, chunks: list[Chunk]) -> list[dict[str, str]]:
+    """Build the full chat messages: system prompt first, then the user message."""
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": build_user_message(question, chunks)},
+    ]
