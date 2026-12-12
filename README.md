@@ -2,6 +2,8 @@
 
 TU Darmstadt IT-Praktikum WS 2026/27: compliance search over EU financial regulation.
 
+**New to the code?** [Follow a question or a PDF through the backend](docs/explanation/README.md) to see what runs today, where the demos fit, and which test to open first.
+
 | Folder | Holds |
 |---|---|
 | [`setup/`](setup/README.md) | Start here: install uv, put your key in `.env`, run `uv run --env-file .env check.py` |

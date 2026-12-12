@@ -67,7 +67,8 @@ def sendApiRequest(
     Python process. Its lock protects slot reservation only; it is released
     before sleeping or performing network I/O. HTTP 429 responses are retried
     up to five times, honoring a numeric ``Retry-After`` value when supplied
-    and otherwise using exponential backoff.
+    and otherwise using exponential backoff. GET and HEAD also retry
+    transient connection errors and timeouts (at most five total attempts).
 
     Mapping-valued ``jsonData`` is copied to a regular dictionary before being
     passed to ``requests``; supported list values are passed through as-is.
@@ -125,11 +126,23 @@ def sendApiRequest(
                 timeout=timeout,
             )
         except requests.Timeout as exc:
+            if method.upper() in {"GET", "HEAD"} and attempt < 4:
+                logger.warning("REST read timed out; retrying (attempt %d/5)", attempt + 1)
+                time.sleep(2 ** attempt)
+                continue
             logger.error("REST API request timed out: method=%s timeout=%s", method, timeout)
             raise RestApiTimeoutError(
                 f"No response from the REST API within {timeout} seconds."
             ) from exc
         except requests.ConnectionError as exc:
+            if (
+                method.upper() in {"GET", "HEAD"}
+                and not isinstance(exc, requests.exceptions.SSLError)
+                and attempt < 4
+            ):
+                logger.warning("REST read connection failed; retrying (attempt %d/5)", attempt + 1)
+                time.sleep(2 ** attempt)
+                continue
             logger.error("REST API is unreachable: method=%s", method)
             raise RestApiConnectionError("The REST API is unreachable.") from exc
         except requests.RequestException as exc:

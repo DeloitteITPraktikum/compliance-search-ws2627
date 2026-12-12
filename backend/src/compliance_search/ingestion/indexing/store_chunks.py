@@ -1,8 +1,7 @@
 """Store and update the chunks with their embeddings in the Supabase table ``chunks`` (DEL-102).
 
-The nightly sync (ingestion/sync/refresh_search_data.py) calls updateAllChunks through
-ingestion/sync/update_chunks.py: the active PDFs are loaded from Supabase,
-parsed and chunked in memory, and the chunks are passed in directly.
+The nightly sync calls updateDocument for each PDF that needs indexing.
+The standalone command calls updateAllChunks for chunks read from local files.
 
 To run it by hand from local files instead, write out/chunks/ first:
 
@@ -24,17 +23,19 @@ embedding_text.
 What happens per document:
 
 - new or changed document: its new or changed chunks are embedded and upserted
-  on ``chunk_id``; chunks that no longer exist in the new version are deleted.
+  on ``chunk_id``. Metadata-only changes keep the existing embedding.
+  Chunks that no longer exist in the new version are deleted.
 - unchanged document: nothing happens, no embedding is created (budget).
 - document that is no longer active (deleted, superseded, repealed): all its
   chunks are deleted. The row in ``documents`` stays (the sync keeps it).
 
-Documents are processed one by one. If a document fails, its old chunks are
-not deleted, the error is printed and the next document continues.
+Documents are processed one by one. A failed write is reported and the
+next document continues. Writes that already succeeded remain in Supabase.
 
 Each row is upserted on ``chunk_id`` with insertTableRow from database_api.py.
 Embeddings are created in batches of 100 chunks per gateway call.
 """
+from collections import Counter
 from collections.abc import Iterable
 import json
 import os
@@ -44,7 +45,9 @@ from typing import Any
 
 import requests
 
-from compliance_search.clients.rest.database_api import deleteTableRow, insertTableRow, searchTableRows
+from compliance_search.clients.rest.database_api import (
+    deleteTableRow, insertTableRow, searchTableRows, updateTableFields,
+)
 from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.general_rest_api import startSession
@@ -57,6 +60,15 @@ DOCUMENTS_TABLE = "documents"
 ACTIVE = "active"
 BATCH_SIZE = 100  # chunks per embedding call
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
+
+StoredChunks = dict[str, dict[str, Any]]
+# The hash covers the embedding input (context + text). Compare the remaining
+# fields separately so moved citations can keep their existing vectors.
+METADATA_FIELDS = tuple(
+    name for name in Chunk.model_fields
+    if name not in {"chunk_id", "text", "embedding_text", "text_hash", "chunker_version"}
+)
+
 
 def readChunks(chunksFolder: Path = CHUNKS_FOLDER) -> list[Chunk]:
     """Read every chunk from the <document_id>Chunks.jsonl files.
@@ -98,11 +110,12 @@ def loadAllRows(
     Returns:
         All rows of the table.
     """
+    order = "chunk_id.asc" if table == CHUNKS_TABLE else "id.asc"
     rows: list[dict[str, Any]] = []
     offset = 0
     while True:
         page = searchTableRows(
-            session, supabaseUrl, table, {}, columns=columns, limit=PAGE_SIZE, offset=offset
+            session, supabaseUrl, table, {"order": order}, columns=columns, limit=PAGE_SIZE, offset=offset
         )
         rows.extend(page)
         if len(page) < PAGE_SIZE:
@@ -116,30 +129,39 @@ def loadDocumentStatuses(session: requests.Session, supabaseUrl: str) -> dict[st
     return {row["id"]: row.get("status") for row in rows}
 
 
-def loadStoredChunks(session: requests.Session, supabaseUrl: str) -> dict[str, dict[str, str]]:
-    """Return document_id and text_hash of every stored chunk, keyed by chunk_id."""
-    rows = loadAllRows(session, supabaseUrl, CHUNKS_TABLE, "chunk_id,document_id,text_hash")
+def loadStoredChunks(session: requests.Session, supabaseUrl: str) -> StoredChunks:
+    """Load chunk metadata once, without the texts or vectors."""
+    columns = ",".join(("chunk_id", "text_hash", "chunker_version", *METADATA_FIELDS))
+    rows = loadAllRows(session, supabaseUrl, CHUNKS_TABLE, columns)
     return {row["chunk_id"]: row for row in rows}
 
 
-def selectChunksToStore(chunks: list[Chunk], stored: dict[str, dict[str, str]]) -> list[Chunk]:
-    """Keep only chunks that are new or whose text changed.
-
-    Args:
-        chunks: Chunks read from out/chunks/.
-        stored: Stored chunks from loadStoredChunks.
-
-    Returns:
-        The chunks that need an embedding and a database row.
-    """
-    return [
-        chunk for chunk in chunks
-        if stored.get(chunk.chunk_id, {}).get("text_hash") != chunk.text_hash
-    ]
+def selectChunkUpdates(
+    chunks: list[Chunk], stored: StoredChunks
+) -> tuple[list[Chunk], dict[str, dict[str, Any]]]:
+    """Separate chunks needing embeddings from metadata-only patches."""
+    toEmbed = []
+    patches = {}
+    for chunk in chunks:
+        row = stored.get(chunk.chunk_id)
+        if (
+            row is None
+            or row["text_hash"] != chunk.text_hash
+            or row["chunker_version"] != chunk.chunker_version
+        ):
+            toEmbed.append(chunk)
+            continue
+        changes = {
+            field: getattr(chunk, field) for field in METADATA_FIELDS
+            if row[field] != getattr(chunk, field)
+        }
+        if changes:
+            patches[chunk.chunk_id] = changes
+    return toEmbed, patches
 
 
 def findStaleChunkIds(
-    documentId: str, chunks: list[Chunk], stored: dict[str, dict[str, str]]
+    documentId: str, chunks: list[Chunk], stored: StoredChunks
 ) -> list[str]:
     """Return the stored chunk_ids of a document that its new chunks no longer contain."""
     newIds = {chunk.chunk_id for chunk in chunks}
@@ -168,14 +190,12 @@ def updateDocument(
     embeddingClient: Any,
     documentId: str,
     chunks: list[Chunk],
-    stored: dict[str, dict[str, str]],
+    stored: StoredChunks,
     batchSize: int = BATCH_SIZE,
 ) -> dict[str, int]:
     """Bring the stored chunks of one document in line with its new chunks.
 
-    New and changed chunks are embedded and upserted first. Only if that worked,
-    chunks that no longer exist are deleted, so a failure never removes the old
-    version of a document.
+    Delete obsolete rows only after all new and changed chunks have been written.
 
     Args:
         session: Authenticated Supabase session.
@@ -192,21 +212,30 @@ def updateDocument(
     Raises:
         Exception: Any error of the gateway or Supabase; the caller reports it.
     """
-    toStore = selectChunksToStore(chunks, stored)
+    toStore, patches = selectChunkUpdates(chunks, stored)
     stale = findStaleChunkIds(documentId, chunks, stored)
 
     for start in range(0, len(toStore), batchSize):
         batch = toStore[start:start + batchSize]
         embeddings = createEmbeddings(embeddingClient, [chunk.embedding_text for chunk in batch])
+        if len(embeddings) != len(batch):
+            raise RuntimeError("Embedding count does not match chunk count")
         for chunk, embedding in zip(batch, embeddings):
             insertTableRow(
                 session, supabaseUrl, CHUNKS_TABLE, buildRow(chunk, embedding), conflictColumn="chunk_id"
             )
 
+    for chunkId, fields in patches.items():
+        rows = updateTableFields(
+            session, supabaseUrl, CHUNKS_TABLE, "chunk_id", chunkId, fields, columns="chunk_id"
+        )
+        if len(rows) != 1:
+            raise RuntimeError(f"Could not update metadata for {chunkId}")
+
     for chunkId in stale:
         deleteTableRow(session, supabaseUrl, CHUNKS_TABLE, "chunk_id", chunkId)
 
-    return {"stored": len(toStore), "removed": len(stale)}
+    return {"stored": len(toStore) + len(patches), "removed": len(stale)}
 
 
 def groupByDocument(chunks: Iterable[Chunk]) -> dict[str, list[Chunk]]:
@@ -217,29 +246,10 @@ def groupByDocument(chunks: Iterable[Chunk]) -> dict[str, list[Chunk]]:
     return grouped
 
 
-def updateAllChunks(
-    session: requests.Session,
-    supabaseUrl: str,
-    embeddingClient: Any,
-    chunks: Iterable[Chunk],
+def removeInactiveChunks(
+    session: requests.Session, supabaseUrl: str, statuses: dict[str, str], storedCounts: Counter[str]
 ) -> dict[str, int]:
-    """Update the table chunks for all documents.
-
-    1. Delete all chunks of documents that are no longer active.
-    2. Update each active document that has chunks in the given chunks.
-
-    Args:
-        session: Authenticated Supabase session.
-        supabaseUrl: Supabase project URL.
-        embeddingClient: OpenAI-compatible gateway client.
-        chunks: All chunks, from chunkDocuments (nightly) or readChunks (by hand).
-
-    Returns:
-        Counts of updated, unchanged, removed and failed documents and of
-        stored and removed chunks.
-    """
-    statuses = loadDocumentStatuses(session, supabaseUrl)
-    stored = loadStoredChunks(session, supabaseUrl)
+    """Start the chunk report by cleaning up inactive documents, even on an otherwise idle run."""
     report = {
         "documents_updated": 0,
         "documents_unchanged": 0,
@@ -248,41 +258,50 @@ def updateAllChunks(
         "chunks_stored": 0,
         "chunks_removed": 0,
     }
-
-    # 1. Documents that are deleted, superseded or repealed lose all their chunks.
-    storedDocumentIds = {row["document_id"] for row in stored.values()}
-    for documentId in sorted(storedDocumentIds):
+    for documentId, count in sorted(storedCounts.items()):
         if statuses.get(documentId) == ACTIVE:
             continue
         try:
             deleteTableRow(session, supabaseUrl, CHUNKS_TABLE, "document_id", documentId)
-            removedChunks = sum(1 for row in stored.values() if row["document_id"] == documentId)
             report["documents_removed"] += 1
-            report["chunks_removed"] += removedChunks
-            print(f"{documentId}: no longer active ({statuses.get(documentId)}), removed {removedChunks} chunks")
+            report["chunks_removed"] += count
+            print(f"{documentId}: no longer active ({statuses.get(documentId)}), removed {count} chunks")
         except Exception as error:
             report["documents_failed"] += 1
             print(f"ERROR: could not remove the chunks of {documentId}: {error}")
+    return report
 
-    # 2. Active documents are updated one by one.
+
+def recordChunkUpdate(report: dict[str, int], documentId: str, result: dict[str, int]) -> None:
+    """Count the changes from one successful updateDocument call."""
+    if result["stored"] or result["removed"]:
+        report["documents_updated"] += 1
+        report["chunks_stored"] += result["stored"]
+        report["chunks_removed"] += result["removed"]
+        print(f"{documentId}: stored {result['stored']}, removed {result['removed']} chunks")
+    else:
+        report["documents_unchanged"] += 1
+
+
+def updateAllChunks(
+    session: requests.Session, supabaseUrl: str, embeddingClient: Any, chunks: Iterable[Chunk]
+) -> dict[str, int]:
+    """Index locally generated chunks, grouped by active document."""
+    statuses = loadDocumentStatuses(session, supabaseUrl)
+    stored = loadStoredChunks(session, supabaseUrl)
+    counts = Counter(row["document_id"] for row in stored.values())
+    report = removeInactiveChunks(session, supabaseUrl, statuses, counts)
+
     for documentId, documentChunks in groupByDocument(chunks).items():
         if statuses.get(documentId) != ACTIVE:
             print(f"{documentId}: skipped, not active in the table documents")
             continue
         try:
             result = updateDocument(session, supabaseUrl, embeddingClient, documentId, documentChunks, stored)
+            recordChunkUpdate(report, documentId, result)
         except Exception as error:
             report["documents_failed"] += 1
-            print(f"ERROR: could not update {documentId}, its old chunks are kept: {error}")
-            continue
-        if result["stored"] or result["removed"]:
-            report["documents_updated"] += 1
-            report["chunks_stored"] += result["stored"]
-            report["chunks_removed"] += result["removed"]
-            print(f"{documentId}: stored {result['stored']}, removed {result['removed']} chunks")
-        else:
-            report["documents_unchanged"] += 1
-
+            print(f"ERROR: could not update {documentId}: {error}")
     return report
 
 

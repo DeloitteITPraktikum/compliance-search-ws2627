@@ -1,6 +1,6 @@
 """Chunk Docling-parsed documents: elements -> chunks.
 
-The nightly sync chunks in memory with chunkDocuments
+The nightly sync calls chunkDocument for each PDF that needs indexing
 (ingestion/sync/update_chunks.py). Run by hand, main() reads every
 out/parsed/docling/<doc_type>/<id>/elements.jsonl (written by parsing/main.py)
 and writes out/chunks/<id>Chunks.jsonl. The document metadata comes from

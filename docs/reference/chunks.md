@@ -35,7 +35,7 @@ Defined in `backend/src/compliance_search/models.py`.
 | `page_start`, `page_end` | `2`, `3` | PDF pages the unit covers |
 | `text` | `The initial notification shall …` | The unit's text without its number and title. Tables are Markdown tables. Use it for quotes |
 | `embedding_text` | `<context line>\n<text>` | The input for the embedding. The context line is document title, headings and `<label> – <title>`, joined with ` \| ` |
-| `chunker_version` | `3` | Rises when the chunking rules change |
+| `chunker_version` | `4` | A change invalidates the document fingerprint and triggers fresh embeddings for older chunks. |
 | `text_hash` | `3f1c…` | SHA-256 of `embedding_text`. Key for the embedding cache |
 
 ## What is not chunked
