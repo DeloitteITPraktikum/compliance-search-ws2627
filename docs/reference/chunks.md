@@ -4,6 +4,8 @@ The output of the chunker and the input of embedding and storage. One chunk is o
 
 Documents of doc_type `regulation`, `delegated_regulation`, `implementing_regulation`, `consolidated`, `guideline` and `circular` are chunked. How the chunker works: [ingestion README](../../backend/src/compliance_search/ingestion/README.md#how-parsing-and-chunking-work).
 
+Before building citation and embedding text, the chunker removes each soft hyphen (U+00AD) and any whitespace immediately after it. This rejoins words split across PDF lines, such as `Krypto\u00ad werte` → `Kryptowerte`. Ordinary hyphens in terms like `E-Geld-Token` stay intact.
+
 The 4,000-character limit includes the context line and any repeated table header. If the header leaves no room for row text, chunking fails for that document. When a single paragraph or row needs several pieces, each piece can repeat up to 400 characters from the previous one, capped at half its length.
 
 ## Run it
@@ -37,7 +39,7 @@ Defined in `backend/src/compliance_search/models.py`.
 | `page_start`, `page_end` | `2`, `3` | PDF pages the unit covers |
 | `text` | `The initial notification shall …` | The unit's text without its number and title. Tables are Markdown tables. Use it for quotes |
 | `embedding_text` | `<context line>\n<text>` | The input for the embedding. The context line is document title, headings and `<label> – <title>`, joined with ` \| ` |
-| `chunker_version` | `4` | A change invalidates the document fingerprint and triggers fresh embeddings for older chunks. |
+| `chunker_version` | `5` | A change invalidates the document fingerprint and triggers fresh embeddings for older chunks. |
 | `text_hash` | `3f1c…` | SHA-256 of `embedding_text`. Key for the embedding cache |
 
 ## What is not chunked

@@ -47,7 +47,8 @@ MERGED_POINTS = re.compile(r";\s+(?=\([a-z]{1,4}\)\s)")
 def clean(text: str) -> str:
     """One line of plain text: soft hyphens, amendment markers, page headers, "_____" lines
     (deleted text), letter spacing and broken hyphens removed, symbol-font bullets as "- "."""
-    text = text.replace("­", "")
+    # Docling can turn a line break after a soft hyphen into a space inside a word.
+    text = re.sub(r"\u00ad\s*", "", text)
     text = AMENDMENT_MARKER.sub("", text)
     text = CLOSING_MARKER.sub("", text)
     text = STRAY_MARKER.sub("", text)

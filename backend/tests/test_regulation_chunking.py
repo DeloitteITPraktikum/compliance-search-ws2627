@@ -272,6 +272,26 @@ def all_text(chunks):
     return "\n".join(chunk.embedding_text for chunk in chunks)
 
 
+@pytest.mark.parametrize("extracted, expected", [
+    ("Zum Kauf dieser Krypto\u00ad werte.", "Zum Kauf dieser Kryptowerte."),
+    ("Gemäß Ta\u00ad belle 2 wird ein Risiko\u00ad gewicht von 20 % zugewiesen.",
+     "Gemäß Tabelle 2 wird ein Risikogewicht von 20 % zugewiesen."),
+    ("Risi\u00ad\nkopositionen mit einer ur\u00ad  sprünglichen Laufzeit",
+     "Risikopositionen mit einer ursprünglichen Laufzeit"),
+    ("Krypto\u00adwerte und E-Geld-Token", "Kryptowerte und E-Geld-Token"),
+    ("Zwischen- oder Abschlussbericht nach 14 Kalendertagen",
+     "Zwischen- oder Abschlussbericht nach 14 Kalendertagen"),
+])
+def test_soft_hyphens_in_citations_and_embeddings(extracted, expected):
+    elements = [*notice("DE"), element("Artikel 13", "section_header"),
+                element("Widerrufsrecht", "section_header"), element(extracted)]
+
+    chunk, = chunk_elements(elements, consolidated("DE"))
+
+    assert chunk.text == expected
+    assert chunk.embedding_text.endswith("\n" + expected)
+
+
 # Are the notice and the "Amended by:" / "Corrected by:" list skipped, with or without that list?
 @pytest.mark.parametrize("amendments", [True, False])
 def test_consolidated_notice_and_amendments_skipped(amendments):
