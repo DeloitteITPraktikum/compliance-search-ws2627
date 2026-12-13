@@ -92,7 +92,7 @@ For an existing Supabase database with the original tables, run the missing migr
 2. [Extend the chunk unit types](../../db/migrations/20261209170100_extend_chunk_unit_types.sql). The check now accepts guideline paragraphs, MaRisk modules and BAIT/VAIT chapters alongside articles, recitals and annexes.
 3. [Add the expected document chunk count](../../db/migrations/20261212120000_add_indexed_chunk_count.sql). This counts all chunks of one PDF. The separate `chunks.chunk_count` counts parts of one citable unit.
 
-The first version 4 run reprocesses supported active documents with older fingerprints or missing counts. It regenerates embeddings for older chunk versions. Leave existing version values intact so the job can detect them. No manual reset or `--force` is needed.
+Chunker version 5 rejoins words split across PDF lines at soft hyphens. The first refresh reprocesses supported active documents with older fingerprints or missing counts. It regenerates embeddings for all older-version chunks, even when their text is unchanged. Leave existing version values intact so the job can detect them. No schema migration, manual reset or `--force` is needed for this change.
 
 Verify document coverage and confirm that a second run
 without changes skips previously processed documents.
