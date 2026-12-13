@@ -172,7 +172,7 @@ def remove_inactive_chunks(
     statuses: dict[str, str],
     stored_counts: Counter[str],
 ) -> dict[str, int]:
-    """Delete chunks for deleted documents, including on an otherwise idle run."""
+    """Delete chunks for non-active documents, including on an otherwise idle run."""
     report = {
         "documents_updated": 0,
         "documents_unchanged": 0,
@@ -181,27 +181,26 @@ def remove_inactive_chunks(
         "chunks_stored": 0,
         "chunks_removed": 0,
     }
-    deletedDocuments = [
+    inactive_documents = [
         document_id
         for document_id in sorted(stored_counts)
-        if statuses.get(document_id) == "deleted"
+        if statuses.get(document_id) != ACTIVE
     ]
-    if deletedDocuments:
+    for document_id in inactive_documents:
         try:
             delete_table_rows(
                 session,
                 supabase_url,
                 CHUNKS_TABLE,
                 "document_id",
-                deletedDocuments,
+                [document_id],
             )
-            report["documents_removed"] = len(deletedDocuments)
-            report["chunks_removed"] = sum(stored_counts[document_id] for document_id in deletedDocuments)
-            for document_id in deletedDocuments:
-                print(f"{document_id}: deleted, removed {stored_counts[document_id]} chunks")
+            report["documents_removed"] += 1
+            report["chunks_removed"] += stored_counts[document_id]
+            print(f"{document_id}: inactive, removed {stored_counts[document_id]} chunks")
         except Exception as error:
-            report["documents_failed"] = len(deletedDocuments)
-            print(f"ERROR: could not remove chunks for deleted documents {deletedDocuments}: {error}")
+            report["documents_failed"] += 1
+            print(f"ERROR: could not remove chunks for inactive document {document_id}: {error}")
     return report
 
 

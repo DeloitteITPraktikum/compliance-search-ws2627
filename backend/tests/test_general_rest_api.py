@@ -107,20 +107,21 @@ def test_insert_table_rows_sends_a_bulk_upsert(monkeypatch):
     monkeypatch.setattr(database_api, "send_api_request", send)
     rows = [{"id": 1, "value": "a"}, {"id": 2, "value": "b"}]
 
-    saved = database_api.insert_table_rows(
+    result = database_api.insert_table_rows(
         None, "https://example.test", "items", rows, conflictColumn="id"
     )
 
-    assert saved == [{"id": 1}, {"id": 2}]
+    assert result is None
     send.assert_called_once_with(
         None,
         "POST",
         "https://example.test/rest/v1/items",
         params={"on_conflict": "id"},
         jsonData=rows,
-        headers={"Prefer": "resolution=merge-duplicates,return=representation"},
+        headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
         timeout=30,
     )
+    send.return_value.json.assert_not_called()
 
 
 def test_insert_table_rows_splits_large_batches(monkeypatch):
@@ -157,9 +158,10 @@ def test_delete_table_rows_uses_a_quoted_in_filter(monkeypatch):
         "DELETE",
         "https://example.test/rest/v1/items",
         params={"id": 'in.("A#1","B,2","C\\"3","D\\\\4")'},
-        headers={"Prefer": "return=representation"},
+        headers={"Prefer": "return=minimal"},
         timeout=30,
     )
+    send.return_value.json.assert_not_called()
 
 
 def test_delete_table_rows_splits_batches_and_skips_empty_input(monkeypatch):

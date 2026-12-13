@@ -222,18 +222,66 @@ def test_changed_document_updates_changed_chunks_and_removes_old_ones(monkeypatc
     assert report["chunks_removed"] == 1
 
 
-def test_only_deleted_documents_lose_all_their_chunks(monkeypatch):
+def test_all_non_active_documents_lose_all_their_chunks(monkeypatch):
     database = FakeDatabase(
-        documents={"DELETED_EN": "deleted", "OLD_EN": "superseded", "KEPT_EN": "active"},
-        chunks=[make_chunk("Article 1", "DELETED_EN"), make_chunk("Article 1", "OLD_EN"), make_chunk("Article 1", "KEPT_EN")],
+        documents={
+            "DELETED_EN": "deleted",
+            "OLD_EN": "superseded",
+            "REPEALED_EN": "repealed",
+            "INACTIVE_EN": "inactive",
+            "KEPT_EN": "active",
+        },
+        chunks=[
+            make_chunk("Article 1", "DELETED_EN"),
+            make_chunk("Article 1", "OLD_EN"),
+            make_chunk("Article 1", "REPEALED_EN"),
+            make_chunk("Article 1", "INACTIVE_EN"),
+            make_chunk("Article 1", "UNKNOWN_EN"),
+            make_chunk("Article 1", "KEPT_EN"),
+        ],
     )
     use_fakes(monkeypatch, database)
 
     report = run([make_chunk("Article 1", "KEPT_EN")])
 
-    assert set(database.chunks) == {"OLD_EN#Article 1", "KEPT_EN#Article 1"}
-    assert database.deleted_batches == [("document_id", ["DELETED_EN"])]
-    assert report["documents_removed"] == 1
+    assert set(database.chunks) == {"KEPT_EN#Article 1"}
+    assert database.deleted_batches == [
+        ("document_id", [document_id])
+        for document_id in ["DELETED_EN", "INACTIVE_EN", "OLD_EN", "REPEALED_EN", "UNKNOWN_EN"]
+    ]
+    assert report["documents_removed"] == 5
+    assert report["chunks_removed"] == 5
+
+
+def test_inactive_documents_are_deleted_independently(monkeypatch, capsys):
+    database = FakeDatabase(
+        documents={"A_EN": "deleted", "B_EN": "inactive", "C_EN": "superseded"},
+        chunks=[
+            make_chunk(documentId="A_EN"),
+            make_chunk(documentId="B_EN"),
+            make_chunk(documentId="C_EN"),
+        ],
+    )
+    use_fakes(monkeypatch, database)
+    delete = store_chunks.delete_table_rows
+    calls = []
+
+    def delete_one(session, supabase_url, table, column, values):
+        calls.append(values)
+        if values == ["B_EN"]:
+            raise RuntimeError("database unavailable")
+        delete(session, supabase_url, table, column, values)
+
+    monkeypatch.setattr(store_chunks, "delete_table_rows", delete_one)
+
+    report = run([])
+
+    assert calls == [["A_EN"], ["B_EN"], ["C_EN"]]
+    assert set(database.chunks) == {"B_EN#Article 5"}
+    assert report["documents_removed"] == 2
+    assert report["chunks_removed"] == 2
+    assert report["documents_failed"] == 1
+    assert "inactive document B_EN" in capsys.readouterr().out
 
 
 def test_chunks_of_inactive_documents_are_not_stored(monkeypatch):
@@ -285,7 +333,7 @@ def test_changed_chunker_version_updates_unchanged_text(monkeypatch):
     assert database.chunks[old.chunk_id].chunker_version == "3"
 
 
-def test_only_deleted_chunks_removed_without_new_chunks(monkeypatch):
+def test_all_non_active_chunks_removed_without_new_chunks(monkeypatch):
     database = FakeDatabase(
         documents={
             "DELETED_EN": "deleted",
@@ -302,8 +350,14 @@ def test_only_deleted_chunks_removed_without_new_chunks(monkeypatch):
 
     report = run([])
 
-    assert set(database.chunks) == {"OLD_EN#Article 5", "REPEALED_EN#Article 5"}
-    assert report["documents_removed"] == 1
+    assert database.chunks == {}
+    assert report["documents_removed"] == 3
+    assert report["chunks_removed"] == 3
+    assert database.deleted_batches == [
+        ("document_id", ["DELETED_EN"]),
+        ("document_id", ["OLD_EN"]),
+        ("document_id", ["REPEALED_EN"]),
+    ]
 
 
 def sync_fakes(monkeypatch, database, metadata, chunks):

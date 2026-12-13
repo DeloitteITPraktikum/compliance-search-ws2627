@@ -73,11 +73,11 @@ def insert_table_rows(
     *,
     conflictColumn: str | None = None,
     timeout: int = 30,
-) -> list[dict[str, Any]]:
-    """Insert or upsert multiple rows in bounded PostgREST requests."""
+) -> None:
+    """Insert or upsert rows in bounded requests without returning row data."""
     _validate_table_name(table)
     if not rows:
-        return []
+        return
     if any(not row for row in rows):
         raise ValueError("rows must not contain empty rows.")
     columns = set(rows[0])
@@ -91,15 +91,14 @@ def insert_table_rows(
         raise ValueError("conflictColumn must be present in every row.")
 
     headers = (
-        {"Prefer": "resolution=merge-duplicates,return=representation"}
+        {"Prefer": "resolution=merge-duplicates,return=minimal"}
         if conflictColumn is not None
-        else {"Prefer": "return=representation"}
+        else {"Prefer": "return=minimal"}
     )
     params = {"on_conflict": conflictColumn} if conflictColumn is not None else None
-    saved: list[dict[str, Any]] = []
     for start in range(0, len(rows), BULK_REQUEST_BATCH_SIZE):
         batch = rows[start:start + BULK_REQUEST_BATCH_SIZE]
-        response = send_api_request(
+        send_api_request(
             session,
             "POST",
             f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
@@ -108,9 +107,6 @@ def insert_table_rows(
             headers=headers,
             timeout=timeout,
         )
-        if response.content:
-            saved.extend(response.json())
-    return saved
 
 
 def search_table_rows(
@@ -209,8 +205,8 @@ def delete_table_rows(
     values: Sequence[str],
     *,
     timeout: int = 30,
-) -> list[dict[str, Any]]:
-    """Delete rows matching multiple values using bounded PostgREST IN filters."""
+) -> None:
+    """Delete rows matching multiple values without returning deleted row data."""
     _validate_table_name(table)
     if not column or any(character in column for character in "/?#,"):
         raise ValueError("column is invalid.")
@@ -218,9 +214,8 @@ def delete_table_rows(
         raise ValueError("values must contain non-empty strings.")
     uniqueValues = list(dict.fromkeys(values))
     if not uniqueValues:
-        return []
+        return
 
-    deleted: list[dict[str, Any]] = []
     for start in range(0, len(uniqueValues), BULK_REQUEST_BATCH_SIZE):
         batch = uniqueValues[start:start + BULK_REQUEST_BATCH_SIZE]
         quotedValues = []
@@ -228,17 +223,14 @@ def delete_table_rows(
             escaped = value.replace("\\", "\\\\").replace('"', '\\"')
             quotedValues.append(f'"{escaped}"')
         inValues = ",".join(quotedValues)
-        response = send_api_request(
+        send_api_request(
             session,
             "DELETE",
             f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
             params={column: f"in.({inValues})"},
-            headers={"Prefer": "return=representation"},
+            headers={"Prefer": "return=minimal"},
             timeout=timeout,
         )
-        if response.content:
-            deleted.extend(response.json())
-    return deleted
 
 
 def get_table_field(
