@@ -67,11 +67,11 @@ def insert_table_row(
 
 def insert_table_rows(
     session: requests.Session,
-    supabaseUrl: str,
+    supabase_url: str,
     table: str,
     rows: Sequence[Mapping[str, Any]],
     *,
-    conflictColumn: str | None = None,
+    conflict_column: str | None = None,
     timeout: int = 30,
 ) -> None:
     """Insert or upsert rows in bounded requests without returning row data."""
@@ -83,25 +83,25 @@ def insert_table_rows(
     columns = set(rows[0])
     if any(set(row) != columns for row in rows[1:]):
         raise ValueError("all rows must contain the same columns.")
-    if conflictColumn is not None and (
-        not conflictColumn
-        or any(character in conflictColumn for character in "/?#,")
+    if conflict_column is not None and (
+        not conflict_column
+        or any(character in conflict_column for character in "/?#,")
         or conflict_column not in columns
     ):
-        raise ValueError("conflictColumn must be present in every row.")
+        raise ValueError("conflict_column must be present in every row.")
 
     headers = (
         {"Prefer": "resolution=merge-duplicates,return=minimal"}
-        if conflictColumn is not None
+        if conflict_column is not None
         else {"Prefer": "return=minimal"}
     )
-    params = {"on_conflict": conflictColumn} if conflictColumn is not None else None
+    params = {"on_conflict": conflict_column} if conflict_column is not None else None
     for start in range(0, len(rows), BULK_REQUEST_BATCH_SIZE):
         batch = rows[start:start + BULK_REQUEST_BATCH_SIZE]
         send_api_request(
             session,
             "POST",
-            f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
+            f"{supabase_url.rstrip('/')}/rest/v1/{table}",
             params=params,
             jsonData=[dict(row) for row in batch],
             headers=headers,
@@ -199,7 +199,7 @@ def delete_table_row(
 
 def delete_table_rows(
     session: requests.Session,
-    supabaseUrl: str,
+    supabase_url: str,
     table: str,
     column: str,
     values: Sequence[str],
@@ -212,22 +212,22 @@ def delete_table_rows(
         raise ValueError("column is invalid.")
     if any(not isinstance(value, str) or not value for value in values):
         raise ValueError("values must contain non-empty strings.")
-    uniqueValues = list(dict.fromkeys(values))
-    if not uniqueValues:
+    unique_values = list(dict.fromkeys(values))
+    if not unique_values:
         return
 
-    for start in range(0, len(uniqueValues), BULK_REQUEST_BATCH_SIZE):
-        batch = uniqueValues[start:start + BULK_REQUEST_BATCH_SIZE]
-        quotedValues = []
+    for start in range(0, len(unique_values), BULK_REQUEST_BATCH_SIZE):
+        batch = unique_values[start:start + BULK_REQUEST_BATCH_SIZE]
+        quoted_values = []
         for value in batch:
             escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-            quotedValues.append(f'"{escaped}"')
-        inValues = ",".join(quotedValues)
+            quoted_values.append(f'"{escaped}"')
+        in_values = ",".join(quoted_values)
         send_api_request(
             session,
             "DELETE",
-            f"{supabaseUrl.rstrip('/')}/rest/v1/{table}",
-            params={column: f"in.({inValues})"},
+            f"{supabase_url.rstrip('/')}/rest/v1/{table}",
+            params={column: f"in.({in_values})"},
             headers={"Prefer": "return=minimal"},
             timeout=timeout,
         )

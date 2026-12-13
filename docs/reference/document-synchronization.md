@@ -61,17 +61,32 @@ consume API resources and modify the live database.
 
 ## Chunk storage
 
-New chunks and changes to `text_hash` or `chunker_version` require
-embeddings. When only metadata changes, the indexer patches the changed
-fields, including page references and version dates, and keeps the vector.
+The indexer processes one active document at a time. It generates all
+embeddings needed for new chunks and changes to `text_hash` or
+`chunker_version` before writing any chunks for that document.
 
-The indexer saves the fingerprint and chunk count in a single update
-after all writes and removals for that document have succeeded.
+1. The indexer inserts or updates chunks by `chunk_id` in batches of up to
+   100 rows per Supabase request. For example, 250 new chunks in one
+   document take three requests (100, 100 and 50).
+2. For metadata-only changes, it patches each chunk separately and keeps
+   the existing vector. This includes changes to page references and version dates.
+3. Once all writes succeed, it deletes obsolete chunks in batches of up to
+   100 distinct `chunk_id` values per request.
 
-Failed documents are retried during the next sync.
+The [database client](../../backend/src/compliance_search/clients/rest/database_api.py)
+sets both limits with `BULK_REQUEST_BATCH_SIZE`. Embedding requests have
+their own batch size. Bulk writes and deletes use `return=minimal` so
+Supabase does not send chunk text and vectors back to the indexer.
 
-Inactive documents lose their chunks even if no active
-documents require processing. 
+The indexer saves the fingerprint and chunk count in a single update after
+all writes and removals for the document succeed. Each request commits
+independently. If a batch fails, earlier successful batches remain in the
+database, and the indexer stops processing that document without updating
+its fingerprint or count. The next sync retries documents that still need indexing.
+
+Even on an otherwise idle run, the indexer removes all chunks for each
+inactive document in one request filtered by `document_id`. If one deletion
+fails, the indexer reports that document and continues with the others.
 
 Document metadata upserts exclude both indexing fields.
 

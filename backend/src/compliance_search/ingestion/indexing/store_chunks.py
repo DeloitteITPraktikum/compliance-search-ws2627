@@ -136,7 +136,7 @@ def update_document(
             supabaseUrl,
             CHUNKS_TABLE,
             rows,
-            conflictColumn="chunk_id",
+            conflict_column="chunk_id",
         )
 
     for chunk_id, fields in patches.items():

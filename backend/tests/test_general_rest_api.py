@@ -108,7 +108,7 @@ def test_insert_table_rows_sends_a_bulk_upsert(monkeypatch):
     rows = [{"id": 1, "value": "a"}, {"id": 2, "value": "b"}]
 
     result = database_api.insert_table_rows(
-        None, "https://example.test", "items", rows, conflictColumn="id"
+        None, "https://example.test", "items", rows, conflict_column="id"
     )
 
     assert result is None

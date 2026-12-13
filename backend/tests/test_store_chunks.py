@@ -59,24 +59,15 @@ class FakeDatabase:
             ]
         return rows[offset:offset + limit]
 
-    def insert(self, session, supabaseUrl, table, row, *, conflictColumn=None, timeout=30):
+    def save(self, session, supabase_url, table, rows, *, conflict_column=None, timeout=30):
         assert table == "chunks"
-        assert conflictColumn == "chunk_id"
-        if row["document_id"] == self.failFor:
-            raise requests.HTTPError("insert or update violates foreign key constraint")
-        fields = {key: value for key, value in row.items() if key != "embedding_vector"}
-        self.chunks[row["chunk_id"]] = Chunk(**fields)
-        return [row]
-
-    def save(self, session, supabaseUrl, table, rows, *, conflictColumn=None, timeout=30):
+        assert conflict_column == "chunk_id"
         self.saved_batches.append(list(rows))
-        saved = []
         for row in rows:
-            saved.extend(self.insert(
-                session, supabaseUrl, table, row,
-                conflictColumn=conflictColumn, timeout=timeout,
-            ))
-        return saved
+            if row["document_id"] == self.failFor:
+                raise requests.HTTPError("insert or update violates foreign key constraint")
+            fields = {key: value for key, value in row.items() if key != "embedding_vector"}
+            self.chunks[row["chunk_id"]] = Chunk(**fields)
 
     def patch(self, session, url, table, column, value, fields, *, columns):
         assert (table, column, columns) == ("chunks", "chunk_id", "chunk_id")
@@ -91,12 +82,12 @@ class FakeDatabase:
             if getattr(chunk, column) != value
         }
 
-    def delete_many(self, session, supabaseUrl, table, column, values, *, timeout=30):
+    def delete_many(self, session, supabase_url, table, column, values, *, timeout=30):
         assert table == "chunks"
         self.deleted_batches.append((column, list(values)))
         values = set(values)
         self.chunks = {
-            chunkId: chunk for chunkId, chunk in self.chunks.items()
+            chunk_id: chunk for chunk_id, chunk in self.chunks.items()
             if getattr(chunk, column) not in values
         }
 
@@ -180,6 +171,23 @@ def test_later_embedding_failure_leaves_document_untouched(monkeypatch):
 
     save.assert_not_called()
     delete.assert_not_called()
+
+
+def test_failed_second_upsert_batch_preserves_stale_chunks(monkeypatch):
+    chunks = [make_chunk(f"Article {i}") for i in range(3)]
+    document_id = chunks[0].document_id
+    stored = {"obsolete": {"document_id": document_id}}
+    monkeypatch.setattr(store_chunks, "create_embeddings", FakeDatabase().embed)
+    monkeypatch.setattr(database_api, "BULK_REQUEST_BATCH_SIZE", 2)
+    send = Mock(side_effect=[Mock(), requests.HTTPError("second batch failed")])
+    monkeypatch.setattr(database_api, "send_api_request", send)
+
+    with pytest.raises(requests.HTTPError, match="second batch failed"):
+        store_chunks.update_document(None, URL, None, document_id, chunks, stored)
+
+    assert [call.args[1] for call in send.call_args_list] == ["POST", "POST"]
+    assert [len(call.kwargs["jsonData"]) for call in send.call_args_list] == [2, 1]
+    assert all(call.kwargs["params"] == {"on_conflict": "chunk_id"} for call in send.call_args_list)
 
 
 def test_new_document_stores_all_its_chunks(monkeypatch):
