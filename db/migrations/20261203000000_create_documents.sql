@@ -2,9 +2,9 @@
 --
 -- Die Spalten entsprechen den Metadaten, die die Dokument-API liefert
 -- (Beispiele in data/metadata/*.json), dazu kommt last_synced_at.
--- backend/src/compliance_search/sync/document_sync_db.py schreibt die
--- Metadaten unverändert als Zeile hinein (Upsert auf id). Jeder Schlüssel
--- aus der API braucht deshalb eine gleichnamige Spalte.
+-- ingestion/sync/sync_documents.py aktualisiert die Metadaten per Upsert auf id.
+-- Die Migrationen 20261209170000 und 20261212120000 ergänzen indexed_fingerprint
+-- und indexed_chunk_count. Nur der Indexer aktualisiert diese beiden Felder.
 -- Beschrieben in docs/decisions/0011-database-schema.md.
 --
 -- Stand: abgeglichen mit der Supabase-Datenbank am 03.12.2026.

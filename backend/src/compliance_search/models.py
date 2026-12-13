@@ -1,7 +1,7 @@
 """Models shared by the ingestion pipeline and the query side.
 
 - AskRequest, Citation, RetrievedPassage, AskResponse: request and response of
-  POST /ask. The format is fixed by handbook/01-task.md.
+  POST /ask. Citations use the passage's inclusive PDF page range.
 - Chunk: one citable unit as stored in the Supabase table ``chunks``. The
   ingestion pipeline writes it, the query side reads it.
 """
@@ -24,7 +24,8 @@ class Citation(BaseModel):
     document_id: str  # `id` from the document API
     version: str  # `version_date` from the document API
     article: str  # smallest named unit
-    page: int | None = None
+    page_start: int
+    page_end: int
     quote: str
 
 
@@ -47,11 +48,10 @@ class AskResponse(BaseModel):
 UnitType = Literal["article", "recital", "annex", "paragraph", "module", "chapter"]
 
 
-# A chunk is one citable unit: one article, one recital or one annex
-# (see docs/decisions/0010-chunk-delegated-regulations-by-article.md).
+# A chunk holds one citable unit or one part of a longer unit.
 class Chunk(BaseModel):
 
-    chunk_id: str  # "<document_id>#<unit_type>#<unit_number>#part-<n>"
+    chunk_id: str  # "<document_id>#<unit key>#part-<n>"
 
     # from the document API metadata
     document_id: str  # "32025R0301_EN"

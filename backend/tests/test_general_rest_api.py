@@ -4,6 +4,7 @@ import pytest
 import requests
 
 import compliance_search.clients.rest.general_rest_api as restApi
+from compliance_search.clients.rest import database_api
 from compliance_search.clients.rest.general_rest_api import (
     RestApiConfigError,
     RestApiConnectionError,
@@ -11,8 +12,8 @@ from compliance_search.clients.rest.general_rest_api import (
     RestApiRateLimitError,
     RestApiServerError,
     RestApiTimeoutError,
-    sendApiRequest,
-    startSession,
+    send_api_request,
+    start_session,
 )
 
 
@@ -29,7 +30,7 @@ def test_send_api_request_translates_timeout():
     session.request.side_effect = requests.Timeout("request timed out")
 
     with pytest.raises(RestApiTimeoutError) as error:
-        sendApiRequest(session, "GET", "https://api.example.test")
+        send_api_request(session, "GET", "https://api.example.test")
 
     assert isinstance(error.value, requests.Timeout)
     assert isinstance(error.value.__cause__, requests.Timeout)
@@ -40,7 +41,7 @@ def test_send_api_request_translates_connection_error():
     session.request.side_effect = requests.ConnectionError("connection refused")
 
     with pytest.raises(RestApiConnectionError) as error:
-        sendApiRequest(session, "GET", "https://api.example.test")
+        send_api_request(session, "GET", "https://api.example.test")
 
     assert isinstance(error.value, requests.ConnectionError)
     assert isinstance(error.value.__cause__, requests.ConnectionError)
@@ -60,7 +61,7 @@ def test_send_api_request_translates_http_errors(statusCode, errorType):
     session.request.return_value = _response(statusCode)
 
     with pytest.raises(errorType) as error:
-        sendApiRequest(session, "GET", "https://api.example.test")
+        send_api_request(session, "GET", "https://api.example.test")
 
     assert isinstance(error.value, requests.HTTPError)
     assert error.value.response.status_code == statusCode
@@ -72,7 +73,7 @@ def test_send_api_request_translates_rate_limit_after_retries(monkeypatch):
     session.request.return_value = _response(429)
 
     with pytest.raises(RestApiRateLimitError) as error:
-        sendApiRequest(session, "GET", "https://api.example.test")
+        send_api_request(session, "GET", "https://api.example.test")
 
     assert isinstance(error.value, requests.HTTPError)
     assert error.value.response.status_code == 429
@@ -80,10 +81,38 @@ def test_send_api_request_translates_rate_limit_after_retries(monkeypatch):
 
 
 def test_start_session_sets_bearer_auth_and_preserves_additional_headers():
-    session = startSession("test-key", headers={"apikey": "test-key"})
+    session = start_session("test-key", headers={"apikey": "test-key"})
 
     assert session.headers["Authorization"] == "Bearer test-key"
     assert session.headers["apikey"] == "test-key"
+
+
+def test_only_database_sessions_include_the_supabase_key():
+    with database_api.create_database_session("database-key") as database, start_session("gateway-key") as docs:
+        assert database.headers["Authorization"] == "Bearer database-key"
+        assert database.headers["apikey"] == "database-key"
+        assert docs.headers["Authorization"] == "Bearer gateway-key"
+        assert "apikey" not in docs.headers
+
+
+def test_database_session_requires_a_key():
+    with pytest.raises(RuntimeError, match="API key is missing"):
+        database_api.create_database_session("")
+
+
+@pytest.mark.parametrize("document_id", ["", "a/b", r"a\b"])
+def test_pdf_paths_reject_invalid_ids_before_making_a_request(document_id):
+    session = Mock()
+    with pytest.raises(ValueError, match="documentId"):
+        database_api.download_pdf(session, "https://example.test", document_id)
+    session.request.assert_not_called()
+
+
+def test_table_names_are_validated_before_making_a_request():
+    session = Mock()
+    with pytest.raises(ValueError, match="table is invalid"):
+        database_api.search_table_rows(session, "https://example.test", "docs?select=*", {})
+    session.request.assert_not_called()
 
 
 def test_rate_limit_is_per_host(monkeypatch):
@@ -93,8 +122,8 @@ def test_rate_limit_is_per_host(monkeypatch):
     session = Mock()
     session.request.return_value = _response(200)
 
-    sendApiRequest(session, "GET", "https://first.example.test")
-    sendApiRequest(session, "GET", "https://second.example.test")
+    send_api_request(session, "GET", "https://first.example.test")
+    send_api_request(session, "GET", "https://second.example.test")
 
     restApi.time.sleep.assert_not_called()
     assert set(restApi.requestTimes) == {
@@ -115,7 +144,7 @@ def test_rate_limit_wait_does_not_hold_lock(monkeypatch):
 
     monkeypatch.setattr(restApi.time, "sleep", assert_lock_released)
 
-    sendApiRequest(session, "GET", "https://api.example.test")
-    sendApiRequest(session, "GET", "https://api.example.test")
+    send_api_request(session, "GET", "https://api.example.test")
+    send_api_request(session, "GET", "https://api.example.test")
 
     assert session.request.call_count == 2

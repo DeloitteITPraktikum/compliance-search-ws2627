@@ -1,6 +1,6 @@
 """Document metadata read from the header of a document (EN or DE).
 
-Used by main.py when the document API (out/metadata/<id>.json) leaves a field
+Used by chunk_documents.py when the document API (out/metadata/<id>.json) leaves a field
 out: the API metadata always wins. The fields: id, family_id, version_date,
 language, doc_type and title ("Implementing Regulation (EU) 2024/2956").
 

@@ -55,7 +55,7 @@ def test_html_embeds_data_safely():
 
 # --- page file names ------------------------------------------------------------------
 
-# Do pages 1, 99, 100 and 144 get the names that render_pages writes and the viewer loads?
+# Do pages 1, 99, 100 and 144 get the names that render_pages_info writes and the viewer loads?
 def test_page_names_have_at_least_two_digits():
     assert [page_filename(n) for n in (1, 99, 100, 144)] == ["page_01.png", "page_99.png", "page_100.png", "page_144.png"]
     assert "pattern.format(index + 1)" in RENDER_SCRIPT and PAGE_PATTERN.format(100) == "page_100.png"

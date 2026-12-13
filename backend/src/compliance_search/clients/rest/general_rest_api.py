@@ -49,7 +49,7 @@ class RestApiServerError(RestApiHTTPError):
     """The REST API returned a server error."""
 
 
-def sendApiRequest(
+def send_api_request(
     session: requests.Session,
     method: str,
     url: str,
@@ -60,14 +60,15 @@ def sendApiRequest(
     headers: dict[str, str] | None = None,
     timeout: int = 60,
 ) -> requests.Response:
-    """Send an HTTP request with per-host rate limiting and normalized errors.
+    """Send a request with per-host rate limiting and translate failures to RestApiError.
 
     The rate limiter permits at most ``MAX_REQUESTS_PER_MINUTE`` attempts per
     URL host and port in a rolling 60-second window within this
     Python process. Its lock protects slot reservation only; it is released
     before sleeping or performing network I/O. HTTP 429 responses are retried
     up to five times, honoring a numeric ``Retry-After`` value when supplied
-    and otherwise using exponential backoff.
+    and otherwise using exponential backoff. GET and HEAD also retry
+    transient connection errors and timeouts (at most five total attempts).
 
     Mapping-valued ``jsonData`` is copied to a regular dictionary before being
     passed to ``requests``; supported list values are passed through as-is.
@@ -125,11 +126,23 @@ def sendApiRequest(
                 timeout=timeout,
             )
         except requests.Timeout as exc:
+            if method.upper() in {"GET", "HEAD"} and attempt < 4:
+                logger.warning("REST read timed out; retrying (attempt %d/5)", attempt + 1)
+                time.sleep(2 ** attempt)
+                continue
             logger.error("REST API request timed out: method=%s timeout=%s", method, timeout)
             raise RestApiTimeoutError(
                 f"No response from the REST API within {timeout} seconds."
             ) from exc
         except requests.ConnectionError as exc:
+            if (
+                method.upper() in {"GET", "HEAD"}
+                and not isinstance(exc, requests.exceptions.SSLError)
+                and attempt < 4
+            ):
+                logger.warning("REST read connection failed; retrying (attempt %d/5)", attempt + 1)
+                time.sleep(2 ** attempt)
+                continue
             logger.error("REST API is unreachable: method=%s", method)
             raise RestApiConnectionError("The REST API is unreachable.") from exc
         except requests.RequestException as exc:
@@ -170,28 +183,15 @@ def sendApiRequest(
     ) from error
 
 
-def startSession(
+def start_session(
     apiKey: str,
     *,
     headers: dict[str, str] | None = None,
 ) -> requests.Session:
-    """Create a reusable HTTP session with API authentication headers.
+    """Create a caller-owned session with bearer authentication.
 
-    Caller-supplied headers are added first. The session's Authorization
-    header is then set from ``apiKey``; ``Content-Type`` defaults to JSON but
-    can be overridden through ``headers``.
-
-    Args:
-        apiKey: Non-empty API credential used for Authorization.
-        headers: Optional additional default headers, for example Supabase's
-            ``apikey`` header.
-
-    Returns:
-        A configured :class:`requests.Session`. The caller owns its lifecycle
-        and should close it when no longer needed.
-
-    Raises:
-        RuntimeError: If ``apiKey`` is empty.
+    A missing key raises RuntimeError. The key overrides any Authorization
+    header. Callers may override the default JSON content type.
     """
     if not apiKey:
         raise RuntimeError("API key is missing.")
