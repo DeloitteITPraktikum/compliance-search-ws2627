@@ -27,7 +27,7 @@ Regeln: ein Ticket, ein Branch, ein Pull Request. Kein Push auf `main`. Titel de
 |---|---|
 | Ein Skript in `setup/` starten | `uv run --env-file .env check.py` |
 | Die Tests starten (in `backend/`) | `uv run pytest` |
-| Den Server starten (in `backend/`) | `uv run uvicorn compliance_search.api.app:app --port 8000` |
+| Den Server starten (in `backend/`) | `uv run --env-file ../setup/.env uvicorn compliance_search.api.app:app --port 8000` |
 | Den Server stoppen | Ctrl + C |
 | Ein Paket hinzufügen | `uv add <paket>`, dann `pyproject.toml` **und** `uv.lock` committen |
 | Die `.venv` auf den Stand von `uv.lock` bringen | `uv sync` |

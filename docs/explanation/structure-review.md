@@ -4,7 +4,7 @@ The API, ingestion stages, clients and development tools each keep their existin
 
 ## Start with the task
 
-- **An API response looks wrong.** Follow [POST /ask](../../backend/src/compliance_search/api/app.py) to [placeholder.py](../../backend/src/compliance_search/query/answer/placeholder.py). The route still returns the same example for every question. The embedding demo, prompt check and vector search command run separately.
+- **An API response looks wrong.** Follow [POST /ask](../../backend/src/compliance_search/api/app.py) to [answer_pipeline.py](../../backend/src/compliance_search/query/answer/answer_pipeline.py). Check retrieved passages, then the model response and its citations.
 - **A document is missing.** Start in [refresh_search_data.py](../../backend/src/compliance_search/ingestion/sync/refresh_search_data.py), then open [update_chunks.py](../../backend/src/compliance_search/ingestion/sync/update_chunks.py). The first function in each of the four stage modules is the nightly entry point. Local file commands are at the bottom.
 - **An article is missing or mislabeled.** Start in [chunker.py](../../backend/src/compliance_search/ingestion/chunking/chunker.py) and follow `trace_elements()`. Compare the trace with the PDF using the [verification instructions](../../backend/src/compliance_search/ingestion/README.md).
 - **A service call fails.** Start in [clients_config.py](../../backend/src/compliance_search/clients/clients_config.py), then open the client for the service involved.
@@ -18,10 +18,10 @@ uv run python -m compliance_search.ingestion.parsing.parse_documents
 uv run python -m compliance_search.ingestion.chunking.chunk_documents
 ```
 
-The [terminal demo](../../backend/src/compliance_search/query/answer/README.md) calls the embedding gateway with the configured key. It prints a vector with example sources. The web API still uses its fixed answer.
+The [terminal command](../../backend/src/compliance_search/query/answer/README.md) uses the same gateway and database credentials as the web API.
 
 ```sh
-uv run --env-file ../setup/.env python -m compliance_search.query.answer.embedding_demo
+uv run --env-file ../setup/.env python -m compliance_search.query.answer.firstanswer
 ```
 
 Use the same module paths in Python imports. Function names now use `snake_case`. Update Python imports and test mocks that reference the previous mixed-case names. The nightly workflow command, keyword arguments, file formats and output paths are unchanged.
@@ -59,7 +59,7 @@ The first function in each ingestion stage is the entry point for the nightly jo
 
 | File | What it does |
 |---|---|
-| [app.py](../../backend/src/compliance_search/api/app.py) | Accepts POST /ask and sends validated questions to the fixed example answer. |
+| [app.py](../../backend/src/compliance_search/api/app.py) | Accepts POST /ask and sends validated questions to the answer pipeline. |
 
 ### [compliance_search](../../backend/src/compliance_search)
 
@@ -71,11 +71,10 @@ The first function in each ingestion stage is the entry point for the nightly jo
 
 | File | What it does |
 |---|---|
-| [placeholder.py](../../backend/src/compliance_search/query/answer/placeholder.py) | Supplies the fixed answer currently returned by the API. |
-| [embedding_demo.py](../../backend/src/compliance_search/query/answer/embedding_demo.py) | Embeds one question and prints its vector with example sources. Used from the terminal. |
-| [prompts.py](../../backend/src/compliance_search/query/answer/prompts.py) | Builds model instructions and a user message from passages. |
+| [answer_pipeline.py](../../backend/src/compliance_search/query/answer/answer_pipeline.py) | Embeds a question, retrieves evidence and validates the answer and citations. |
+| [firstanswer.py](../../backend/src/compliance_search/query/answer/firstanswer.py) | Reads a question and prints the answer, sources and ranked results. |
 | [prompt_check.py](../../backend/src/compliance_search/query/answer/prompt_check.py) | Manually checks prompt behavior with a sample passage and real model calls. |
-| [README.md](../../backend/src/compliance_search/query/answer/README.md) | Lists terminal commands and Python import examples for the embedding demo. |
+| [README.md](../../backend/src/compliance_search/query/answer/README.md) | Explains the terminal command and question pipeline. |
 
 ### [query/question](../../backend/src/compliance_search/query/question)
 
@@ -87,7 +86,8 @@ The first function in each ingestion stage is the entry point for the nightly jo
 
 | File | What it does |
 |---|---|
-| [vector_search.py](../../backend/src/compliance_search/query/retrieval/vector_search.py) | Calls the Supabase search function and returns ranked chunk IDs. Includes a terminal demo. |
+| [vector_search.py](../../backend/src/compliance_search/query/retrieval/vector_search.py) | Calls the Supabase search function and loads ranked passages. |
+| [prompt_builder.py](../../backend/src/compliance_search/query/retrieval/prompt_builder.py) | Builds model instructions and numbered passages. |
 
 ### [ingestion](../../backend/src/compliance_search/ingestion)
 

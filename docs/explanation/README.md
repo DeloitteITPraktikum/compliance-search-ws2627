@@ -1,22 +1,13 @@
 # How Compliance Search works
 
-Start with the input you care about. **A question** enters the web API. **A PDF** enters a separate nightly job that prepares searchable passages. Today the API still returns a fixed example. The two paths have yet to meet.
+Start with the input you care about. **A question** enters the web API. **A PDF** enters a separate nightly job that prepares searchable passages.
 
 ## What happens when someone asks a question?
 
 1. [AskRequest](../../backend/src/compliance_search/models.py) trims the question and rejects empty input.
-2. [ask()](../../backend/src/compliance_search/api/app.py) handles `POST /ask`. Its import tells you which version of `answer_question()` actually runs.
-3. [placeholder.py](../../backend/src/compliance_search/query/answer/placeholder.py) always returns “At least every 3 years.” with the same example citation and retrieved passage. [test_ask.py](../../backend/tests/test_ask.py) checks the response format and error handling. It cannot tell you whether the answer fits the question.
-
-Three experiments illustrate pieces of the future answer flow. **None runs during an API request.**
-
-| Experiment | What it actually does |
-|---|---|
-| [firstanswer.py](../../backend/src/compliance_search/query/answer/firstanswer.py) | Turns a question into an embedding, a list of numbers representing its meaning. Prints that vector as the answer and uses example sources. |
-| [vector_search.py](../../backend/src/compliance_search/query/retrieval/vector_search.py) | Embeds a question and calls [match_chunks](../../db/migrations/20261203000200_match_chunks.sql) in Supabase. Returns ranked chunk IDs. |
-| [prompt_check.py](../../backend/src/compliance_search/query/answer/prompt_check.py) | Gives a language model one hard-coded passage and checks whether it cites a source or declines to answer. |
-
-The missing connection is easiest to see at the search result. An ID identifies a passage. To answer from it, the app still needs to load its text and source details, give the passages to the model, and map the result back to [AskResponse](../../backend/src/compliance_search/models.py).
+2. [POST /ask](../../backend/src/compliance_search/api/app.py) and the [terminal](../../backend/src/compliance_search/query/answer/firstanswer.py) call [answer_question](../../backend/src/compliance_search/query/answer/answer_pipeline.py).
+3. [Vector search](../../backend/src/compliance_search/query/retrieval/vector_search.py) uses the question embedding to find up to ten passages. It loads their text and metadata and restores the similarity ranking.
+4. The [prompt builder](../../backend/src/compliance_search/query/retrieval/prompt_builder.py) numbers the passages for the model. The pipeline checks the returned quotes and maps markers to the [API response](../reference/ask.md#response).
 
 ## How does a PDF become searchable?
 
@@ -45,8 +36,8 @@ The [ingestion guide](../../backend/src/compliance_search/ingestion/README.md) a
 
 | Symptom or task | Start here | Check with |
 |---|---|---|
-| Every question gets the same answer | [API import](../../backend/src/compliance_search/api/app.py) and [placeholder](../../backend/src/compliance_search/query/answer/placeholder.py) | [API tests](../../backend/tests/test_ask.py) |
-| The search demo returns too few matches | [Similarity threshold and result limit](../../backend/src/compliance_search/query/retrieval/vector_search.py) | [Search tests](../../backend/tests/test_vector_search.py) |
+| An answer has incorrect citations | [Answer validation](../../backend/src/compliance_search/query/answer/answer_pipeline.py) | [API tests](../../backend/tests/test_ask.py) |
+| The search returns too few matches | [Search and result limit](../../backend/src/compliance_search/query/retrieval/vector_search.py) | [Search tests](../../backend/tests/test_vector_search.py) |
 | Text is already missing before chunking | [PDF parser](../../backend/src/compliance_search/ingestion/parsing/parser.py) | [Heading tests](../../backend/tests/test_docling_parser_headings.py) |
 | An article ends up in the wrong section | [label_sections()](../../backend/src/compliance_search/ingestion/chunking/sections.py), then [article_units()](../../backend/src/compliance_search/ingestion/chunking/units/articles.py) | [Regulation tests](../../backend/tests/test_regulation_chunking.py) |
 | A passage is too long or loses context | [Chunk construction](../../backend/src/compliance_search/ingestion/chunking/chunks.py) | [Chunk trace tests](../../backend/tests/test_chunking_trace.py) |

@@ -1,8 +1,8 @@
 # POST /ask
 
-The one interface the grader, the frontend and the hidden test runs call. Its format is fixed by [`handbook/01-task.md`](../../handbook/01-task.md#the-interface-we-test).
+The one interface the grader, the frontend and the hidden test runs call.
 
-The answer is a placeholder for now: every question gets the same fixed example answer from `compliance_search/query/answer/placeholder.py`.
+The API and [terminal](../../backend/src/compliance_search/query/answer/README.md) use the same [answer pipeline](../../backend/src/compliance_search/query/answer/answer_pipeline.py). Each valid question uses the gateway and reads Supabase. Set `GATEWAY_KEY` and `SUPABASE_API_KEY` using [the environment template](../../setup/.env.example). Set `SUPABASE_URL` to override the team project. The database needs the [current migrations](document-synchronization.md#deployment) and indexed passages.
 
 ## Start the app
 
@@ -10,10 +10,10 @@ From `backend/`:
 
 ```sh
 uv sync
-uv run uvicorn compliance_search.api.app:app --port 8000
+uv run --env-file ../setup/.env uvicorn compliance_search.api.app:app --port 8000
 ```
 
-The app listens on `http://localhost:8000`. It needs no key and no `.env`.
+The app listens on `http://localhost:8000`. Use `--env-file .env` instead if the credentials are in `backend/.env`. Omit the flag if they are already exported.
 FastAPI serves interactive docs at `http://localhost:8000/docs`.
 
 ## Request
@@ -33,9 +33,10 @@ Status `200`:
 
 ```json
 {
-  "answer": "At least every 3 years.",
+  "answer": "At least every 3 years [1].",
   "citations": [
-    {"document_id": "32022R2554_EN", "version": "2022-12-14", "article": "Article 26(1)", "page": 46,
+    {"document_id": "32022R2554_EN", "version": "2022-12-14", "article": "Article 26",
+     "page": 46,
      "quote": "shall carry out at least every 3 years advanced testing by means of TLPT"}
   ],
   "retrieved": [{"document_id": "32022R2554_EN", "article": "Article 26"}]
@@ -48,14 +49,18 @@ Status `200`:
 | `citations` | list | The sources the answer rests on |
 | `citations[].document_id` | string | `id` from the document API |
 | `citations[].version` | string | `version_date` from the document API |
-| `citations[].article` | string | The article label, for example `Article 26(1)` |
-| `citations[].page` | integer or null | The PDF page of the passage |
+| `citations[].article` | string | The article label, for example `Article 26` |
+| `citations[].page` | integer or null | First PDF page of the cited passage |
 | `citations[].quote` | string | The quoted passage |
-| `retrieved` | list | The top 10 passages the search found, best first |
+| `retrieved` | list | Up to 10 passages from vector search, best first |
 | `retrieved[].document_id` | string | `id` from the document API |
 | `retrieved[].article` | string | The article label |
 
-The models live in `backend/src/compliance_search/models.py`.
+Markers in `answer` refer to the one-based position in `citations`. A passage can contribute multiple distinct quotes. The backend checks each quote against the passage text, allowing differences in whitespace and XML escaping. This check cannot prove the model interpreted the passage correctly.
+
+An unanswerable question returns the fixed refusal in the question language with empty citations and the available search hits. If the model returns invalid JSON, citations or quotes, the API returns HTTP 500 without asking the model for another answer.
+
+The [models](../../backend/src/compliance_search/models.py) define the response fields.
 
 ## Errors
 
