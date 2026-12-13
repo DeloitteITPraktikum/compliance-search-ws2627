@@ -2,14 +2,14 @@
 
 Start it from `backend/`:
 
-    uv run uvicorn compliance_search.api.app:app --port 8000
+    uv run --env-file ../setup/.env uvicorn compliance_search.api.app:app --port 8000
 """
 import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from compliance_search.query.answer.placeholder import answer_question
+from compliance_search.query.answer.answer_pipeline import answer_question
 from compliance_search.models import AskRequest, AskResponse
 
 logger = logging.getLogger(__name__)

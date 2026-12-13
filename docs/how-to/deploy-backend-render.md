@@ -20,7 +20,7 @@ We use Render Free to host our FastAPI backend as a Docker container.
 5. Add `PORT=8000` under Environment Variables.
 6. Deploy the service.
 
-The API key provided by Pascal should be added as an environment variable when needed. It should not be stored in the repository.
+Set `GATEWAY_KEY` and `SUPABASE_API_KEY` as Render secrets before deployment. Check `SUPABASE_URL` and the [database migrations](../reference/document-synchronization.md#deployment).
 
 ## Backend URL
 
@@ -36,6 +36,6 @@ We tested the deployed backend with the following request:
 
 The request returned HTTP 200 with the expected JSON response.
 
-We also ran the grader against the Render URL. It completed without format errors, although the scores are still low because the backend currently uses a fixed example answer.
+The earlier deployment check used a fixed example answer. Repeat it with the configured gateway and search index after deploying the pipeline.
 
 The Docker container has not been tested locally yet.

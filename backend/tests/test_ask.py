@@ -1,29 +1,77 @@
-"""Tests for POST /ask: the response format from handbook/01-task.md and the error cases."""
+"""Tests for POST /ask: citation ranges, retrieval and error handling."""
+import json
+from unittest.mock import MagicMock
+
 import pytest
 from fastapi.testclient import TestClient
 
 from compliance_search.api import app as app_module
 from compliance_search.api.app import app
+from compliance_search.query.answer import answer_pipeline
+from compliance_search.query.answer.prompt_check import TLPT_CHUNK
+from compliance_search.query.retrieval import vector_search
+from compliance_search.query.retrieval.prompt_builder import REFUSAL_DE, REFUSAL_EN
 
-CITATION_FIELDS = {"document_id", "version", "article", "page", "quote"}
+CITATION_FIELDS = {"document_id", "version", "article", "page_start", "page_end", "quote"}
 RETRIEVED_FIELDS = {"document_id", "article"}
 
 
 @pytest.fixture
-def client():
+def page_start():
+    return TLPT_CHUNK.page_start
+
+
+@pytest.fixture
+def gateway(monkeypatch, page_start):
+    """Run the actual HTTP route and pipeline with local gateway and database responses."""
+    monkeypatch.setenv("GATEWAY_KEY", "test")
+    monkeypatch.setenv("SUPABASE_API_KEY", "test")
+    monkeypatch.setenv("SUPABASE_URL", "https://db.invalid")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    client = MagicMock()
+    monkeypatch.setattr(answer_pipeline, "create_openai_client", lambda: client)
+    gateway = client.__enter__.return_value
+    gateway.embeddings.create.return_value.data = [MagicMock(index=0, embedding=[0.1, 0.2])]
+    row = TLPT_CHUNK.model_dump()
+    row["page_start"] = page_start
+
+    def match(session, method, url, *, jsonData, timeout):
+        assert method == "POST" and url == "https://db.invalid/rest/v1/rpc/match_chunks"
+        assert jsonData["query_embedding"] == [0.1, 0.2]
+        response = MagicMock()
+        response.json.return_value = [{"chunk_id": TLPT_CHUNK.chunk_id}]
+        return response
+
+    monkeypatch.setattr(vector_search, "send_api_request", match)
+    monkeypatch.setattr(vector_search, "search_table_rows", lambda *args, **kwargs: [row])
+    return gateway
+
+
+@pytest.fixture
+def client(gateway):
     return TestClient(app)
 
 
-def test_ask_answers_in_the_handbook_format(client):
+@pytest.mark.parametrize("page_start", [46, 45])
+def test_ask_returns_the_passage_page_range(client, gateway, page_start):
+    chat = gateway.chat.completions.create
+    chat.return_value.choices[0].message.content = json.dumps({
+        "answer": "Testing at least every three years [1].",
+        "sources": [{"passage": 1, "quote": "at least every 3 years"}],
+    })
     response = client.post("/ask", json={"question": "How often must TLPT run?"})
 
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"answer", "citations", "retrieved"}
-    assert isinstance(body["answer"], str) and body["answer"]
-    assert body["citations"], "the placeholder answer cites at least one source"
-    for citation in body["citations"]:
-        assert set(citation) == CITATION_FIELDS
+    prompt = chat.call_args.kwargs["messages"][1]["content"]
+    assert TLPT_CHUNK.text in prompt and "<question>How often must TLPT run?</question>" in prompt
+    assert body["answer"] == "Testing at least every three years [1]."
+    citation, = body["citations"]
+    assert citation["quote"] == "at least every 3 years"
+    assert (citation["page_start"], citation["page_end"]) == (page_start, 46)
+    assert body["retrieved"] == [{"document_id": TLPT_CHUNK.document_id, "article": "Article 26"}]
+    assert set(citation) == CITATION_FIELDS
     for passage in body["retrieved"]:
         assert set(passage) == RETRIEVED_FIELDS
 
@@ -63,16 +111,32 @@ def test_ask_turns_an_internal_error_into_a_500_response(monkeypatch):
 
     assert response.status_code == 500
     assert response.json() == {"detail": "Internal server error"}
-    
-@pytest.mark.parametrize(
-    "question",
-    [
-        "Wie oft muss TLPT durchgeführt werden?",
-        "How often must TLPT be performed?",
-    ],
-)
-def test_ask_accepts_german_and_english(client, question):
-    response = client.post("/ask", json={"question": question})
 
+
+@pytest.mark.parametrize(("question", "refusal"), [
+    ("  Welche Regeln gelten für Katzen? ", REFUSAL_DE),
+    ("Which rules apply to cats?", REFUSAL_EN),
+])
+def test_ask_embeds_the_actual_question_and_returns_refusal(client, gateway, question, refusal):
+    gateway.chat.completions.create.return_value.choices[0].message.content = json.dumps(
+        {"answer": refusal, "sources": []}
+    )
+    response = client.post("/ask", json={"question": question})
     assert response.status_code == 200
-    assert isinstance(response.json()["answer"], str)
+    assert gateway.embeddings.create.call_args.kwargs["input"] == [question.strip()]
+    assert response.json()["answer"] == refusal
+    assert response.json()["citations"] == []
+
+
+@pytest.mark.parametrize("output", [
+    "invalid JSON",
+    json.dumps({"answer": "Every day [1].", "sources": [{"passage": 1, "quote": "every day"}]}),
+])
+def test_invalid_model_output_fails_without_a_second_generation(gateway, output):
+    chat = gateway.chat.completions.create
+    chat.return_value.choices[0].message.content = output
+    client = TestClient(app, raise_server_exceptions=False)
+    response = client.post("/ask", json={"question": "How often?"})
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
+    chat.assert_called_once()

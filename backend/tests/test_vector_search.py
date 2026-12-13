@@ -2,6 +2,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from compliance_search.query.answer.prompt_check import TLPT_CHUNK
 from compliance_search.query.retrieval import vector_search
 from compliance_search.query.retrieval.vector_search import search_similar_chunks
 
@@ -33,8 +34,8 @@ def test_calls_match_function_with_defaults(fake_request):
     assert args == (session, "POST", "https://test.supabase.co/rest/v1/rpc/match_chunks")
     assert kwargs["jsonData"] == {
         "query_embedding": [0.1, 0.2],
-        "match_count": 5,
-        "min_similarity": 0.7,
+        "match_count": 10,
+        "min_similarity": -1.0,
     }
 
 
@@ -47,3 +48,23 @@ def test_empty_embedding_raises(fake_request):
     with pytest.raises(ValueError):
         search_similar_chunks(MagicMock(), SUPABASE_URL, [])
     fake_request.assert_not_called()
+
+
+def test_lookup_restores_similarity_order_and_skips_missing_ids(monkeypatch):
+    lookup = MagicMock(return_value=[
+        dict(TLPT_CHUNK.model_dump(), chunk_id="last"),
+        dict(TLPT_CHUNK.model_dump(), chunk_id="first#001"),
+    ])
+    monkeypatch.setattr(vector_search, "search_table_rows", lookup)
+    ids = ["first#001", "missing", "last"]
+    result = vector_search.load_chunks_by_ids(MagicMock(), SUPABASE_URL, ids)
+    assert [c.chunk_id for c in result] == ["first#001", "last"]
+    assert lookup.call_args.args[3]["chunk_id"].startswith('in.("first#001",')
+    assert lookup.call_args.kwargs["columns"] == ",".join(vector_search.Chunk.model_fields)
+
+
+def test_empty_lookup_skips_database(monkeypatch):
+    lookup = MagicMock()
+    monkeypatch.setattr(vector_search, "search_table_rows", lookup)
+    assert not vector_search.load_chunks_by_ids(MagicMock(), SUPABASE_URL, [])
+    lookup.assert_not_called()

@@ -179,14 +179,14 @@ uv run pytest
 - `../backend`: eine Ebene hoch, dann in den Ordner `backend`.
 - `pytest`: das Testprogramm. Es findet die Tests im Ordner `tests` von selbst.
 
-Am Ende steht `8 passed`. Beim ersten Mal baut uv vorher die `.venv` für das Backend.
+Prüfe am Ende, dass keine Tests fehlgeschlagen sind. Beim ersten Mal baut uv vorher die `.venv` für das Backend.
 
 ### 2.4 Den Server starten und fragen
 
-1. Starte den Server:
+1. Prüfe, dass `GATEWAY_KEY` und `SUPABASE_API_KEY` in `setup/.env` gesetzt sind. Starte den Server.
 
    ```sh
-   uv run uvicorn compliance_search.api.app:app --port 8000
+   uv run --env-file ../setup/.env uvicorn compliance_search.api.app:app --port 8000
    ```
 
    - `uvicorn`: der Webserver.
@@ -238,7 +238,7 @@ Am Ende steht `8 passed`. Beim ersten Mal baut uv vorher die `.venv` für das Ba
 
    - `sync`: gleicht die `.venv` mit `uv.lock` ab. Fehlendes wird installiert, Überzähliges wie `rich` entfernt.
 
-**Checkpoint:** Fünfmal `ok`, `8 passed`, eine JSON-Antwort von `/ask`, und `git status` meldet wieder, dass nichts zu committen ist.
+**Checkpoint:** Fünfmal `ok`, erfolgreiche Tests, eine JSON-Antwort von `/ask`, und `git status` meldet wieder, dass nichts zu committen ist.
 
 **Merksatz:** Nach `uv add` gehören immer beide Dateien in denselben Commit, `pyproject.toml` und `uv.lock`.
 
