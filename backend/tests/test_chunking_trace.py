@@ -1,7 +1,8 @@
 import re
+from copy import deepcopy
 from pathlib import Path
 
-from compliance_search.ingestion.chunking import decisions
+from compliance_search.ingestion.chunking import chunker, decisions
 from compliance_search.ingestion.chunking.chunker import trace_elements
 
 METADATA = {"id": "32024R2956_EN", "family_id": "32024R2956", "version_date": "2024-11-29", "language": "EN",
@@ -28,6 +29,33 @@ def document(*recitals, annexes=()):
             element("Article 1", "section_header"), element("Scope", "section_header"), element("It applies."),
             element("This Regulation shall be binding in its entirety and directly applicable in all Member States."),
             *annexes]
+
+
+def test_ingestion_skips_trace_collection(monkeypatch):
+    def unexpected_trace(*args, **kwargs):
+        raise AssertionError("Ingestion should not record decisions or build trace rows")
+
+    monkeypatch.setattr(chunker, "recording", unexpected_trace)
+    monkeypatch.setattr(chunker, "ElementTrace", unexpected_trace)
+
+    [article] = chunker.chunk_elements(document(), METADATA)
+    assert article.label == "Article 1"
+
+
+def test_ingestion_and_verification_agree_on_split_chunks_without_changing_input():
+    recital = element("A long recital. " * 25, "list_item", marker="(1)")
+    elements = document(recital)
+    original = deepcopy(elements)
+
+    chunks = chunker.chunk_elements(elements, METADATA, max_chars=150)
+    trace = trace_elements(elements, METADATA, max_chars=150)
+
+    assert elements == original
+    assert chunks == trace.chunks
+    row = trace.elements[elements.index(recital)]
+    assert "block_cut" in row.decisions
+    assert len(row.chunk_ids) > 1
+    assert row.chunk_ids == [chunk.chunk_id for chunk in chunks if chunk.unit_type == "recital"]
 
 
 # Does every chunk come from at least one element (no block forgot where it came from)?

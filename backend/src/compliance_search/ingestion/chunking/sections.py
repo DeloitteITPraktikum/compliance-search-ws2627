@@ -63,8 +63,7 @@ requirements) are chunked (chunker.py); the other sections are skipped.
 
 label_sections gives every element its section and, if it is dropped, the
 reason (drop_reason); group_sections groups the kept elements by section.
-split_sections does both. The pipeline trace (chunker.py: trace_elements)
-keeps the labels.
+The pipeline trace (chunker.py: trace_elements) keeps the labels.
 """
 import re
 
@@ -133,11 +132,6 @@ GENERAL_PART_MODULE = ("AT", "1")
 SPECIAL_PART_MODULE = ("BT", "1")
 # A running page header: the same section header at the same place on this many pages
 REPEATED_HEADER_PAGES = 3
-
-
-def split_sections(elements: list[dict], doc_type: DocumentType = DEFAULT_DOC_TYPE) -> dict[str, list[dict]]:
-    """The kept elements of the document, grouped by their level-1 section."""
-    return group_sections(elements, label_sections(elements, doc_type))
 
 
 def group_sections(elements: list[dict], labels: list[tuple[str, str | None]]) -> dict[str, list[dict]]:
@@ -240,6 +234,15 @@ def label_consolidated_sections(elements: list[dict]) -> list[tuple[str, str | N
     return labels
 
 
+def is_heading_candidate(element: dict, text: str) -> bool:
+    """Guidelines and circulars can have headings in ordinary text. Skip table of contents entries."""
+    return (
+        element["label"] in ("section_header", "text", "title")
+        and bool(text)
+        and not CONTENTS_LINE.search(text)
+    )
+
+
 def label_guideline_sections(elements: list[dict]) -> list[tuple[str, str | None]]:
     """(section, drop reason or None) for every element of an EBA guideline (EN or DE).
 
@@ -253,7 +256,7 @@ def label_guideline_sections(elements: list[dict]) -> list[tuple[str, str | None
     section = "header"
     for element in elements:
         text = clean(element["text"])
-        if element["label"] in ("section_header", "text", "title") and text and not CONTENTS_LINE.search(text):
+        if is_heading_candidate(element, text):
             current = GUIDELINE_ORDER.index(section)
             for name, pattern in GUIDELINE_STARTS:
                 if GUIDELINE_ORDER.index(name) > current and pattern.match(text):
@@ -287,7 +290,7 @@ def label_circular_sections(elements: list[dict]) -> list[tuple[str, str | None]
     section = "header"
     for position, element in enumerate(elements):
         text = clean(element["text"])
-        if element["label"] in ("section_header", "text", "title") and text and not CONTENTS_LINE.search(text):
+        if is_heading_candidate(element, text):
             module = module_heading(element, text)
             if section == "header" and CIRCULAR_CONTENTS.match(text):
                 section = "contents"

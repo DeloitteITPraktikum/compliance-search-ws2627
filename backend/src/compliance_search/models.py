@@ -47,11 +47,10 @@ class AskResponse(BaseModel):
 UnitType = Literal["article", "recital", "annex", "paragraph", "module", "chapter"]
 
 
-# A chunk is one citable unit: one article, one recital or one annex
-# (see docs/decisions/0010-chunk-delegated-regulations-by-article.md).
+# A chunk holds one citable unit or one part of a longer unit.
 class Chunk(BaseModel):
 
-    chunk_id: str  # "<document_id>#<unit_type>#<unit_number>#part-<n>"
+    chunk_id: str  # "<document_id>#<unit key>#part-<n>"
 
     # from the document API metadata
     document_id: str  # "32025R0301_EN"

@@ -50,7 +50,7 @@ def rescued_headings(doc: DoclingDocument) -> list[dict]:
     for item, _level in doc.iterate_items(included_content_layers={ContentLayer.FURNITURE}):
         text = heading_text(getattr(item, "text", "") or "")
         if item.label.value == "page_header" and STRUCTURAL_HEADING.match(text):
-            element = item_element(doc, item)
+            element = item_element(item)
             rescued.append({**element, "label": "section_header", "text": text, "rescued_from": "page_header"})
     return rescued
 

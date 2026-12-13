@@ -1,65 +1,38 @@
-"""Anfrage-Durchlauf für die Antwort auf eine Frage.
-
-Ablauf:
-1. Frage in ein Embedding umwandeln (Embedding-API).
-2. Ähnlichste chunk_ids in Supabase suchen (match_chunks).
-3. Die Chunks zu den IDs aus der Tabelle chunks laden.
-4. System-Prompt, Passagen und Frage zu Chat-Nachrichten bauen.
-5. An das LLM senden und die JSON-Antwort in ein AskResponse umwandeln.
-"""
+"""Answer a question using the same retrieval and citations for HTTP and the terminal."""
 import json
-import logging
 
-from compliance_search.clients.clients_config import loadDatabaseApiSettings, loadLlmSettings
-from compliance_search.clients.openai.embedding_api import createEmbedding
-from compliance_search.clients.openai.general_openai_api import OpenAIResponseError, createOpenAIClient
-from compliance_search.clients.openai.llm_api import sendMessages
-from compliance_search.clients.rest.general_rest_api import startSession
+from compliance_search.clients.clients_config import load_database_api_settings, load_llm_settings
+from compliance_search.clients.openai.embedding_api import create_embedding
+from compliance_search.clients.openai.general_openai_api import OpenAIResponseError, create_openai_client
+from compliance_search.clients.openai.llm_api import send_messages
+from compliance_search.clients.rest.database_api import create_database_session
 from compliance_search.models import AskResponse, Chunk, Citation, RetrievedPassage
-from compliance_search.query.retrieval.prompt_builder import buildMessages
-from compliance_search.query.retrieval.vector_search import loadChunksByIds, searchSimilarChunks
-
-logger = logging.getLogger(__name__)
+from compliance_search.query.retrieval.prompt_builder import build_messages
+from compliance_search.query.retrieval.vector_search import retrieve_passages
 
 
 def answer_question(question: str) -> AskResponse:
-    """Beantwortet eine Frage aus den gespeicherten Dokumentpassagen.
-
-    Args:
-        question: Die Frage, bereits ohne führende und abschließende Leerzeichen.
-
-    Returns:
-        Antwort, Quellen und die gefundenen Passagen für die Antwortstruktur.
-
-    Raises:
-        OpenAIClientError: Wenn die Embedding- oder LLM-Anfrage fehlschlägt.
-        requests.RequestException: Wenn Supabase nicht erreichbar ist.
-        OpenAIResponseError: Wenn das LLM keine gültige JSON-Antwort liefert.
-    """
-    openaiClient = createOpenAIClient()
-    llmSettings = loadLlmSettings()
-    dbSettings = loadDatabaseApiSettings()
-
-    embedding = createEmbedding(openaiClient, question)
-
-    session = startSession(dbSettings.supabaseApiKey, headers={"apikey": dbSettings.supabaseApiKey})
-    chunkIds = searchSimilarChunks(session, dbSettings.supabaseUrl, embedding)
-    chunks = loadChunksByIds(session, dbSettings.supabaseUrl, chunkIds)
-    logger.info("Retrieved %d chunks for question", len(chunks))
-
-    messages = buildMessages(question, chunks)
-    rawAnswer = sendMessages(openaiClient, llmSettings, messages)
-    return parseAnswer(rawAnswer, chunks)
+    """Embed the question, retrieve passages and parse the model's answer."""
+    database = load_database_api_settings()
+    if not database.supabaseApiKey:
+        raise RuntimeError("SUPABASE_API_KEY is missing.")
+    with create_openai_client() as client:
+        embedding = create_embedding(client, question)
+        with create_database_session(database.supabaseApiKey) as session:
+            chunks = retrieve_passages(session, database.supabaseUrl, embedding)
+        messages = build_messages(question, chunks)
+        raw_answer = send_messages(client, load_llm_settings(), messages)
+    return parse_answer(raw_answer, chunks)
 
 
-def parseAnswer(rawAnswer: str, chunks: list[Chunk]) -> AskResponse:
+def parse_answer(raw_answer: str, chunks: list[Chunk]) -> AskResponse:
     """Wandelt die JSON-Antwort des LLM in ein AskResponse um.
 
     Die Passagennummern im LLM-JSON (``passage``) zeigen auf die Position in
     ``chunks`` (Nummer 1 = chunks[0]). Ungültige Nummern werden verworfen.
 
     Args:
-        rawAnswer: Der Text, den das LLM zurückgegeben hat (JSON).
+        raw_answer: Der Text, den das LLM zurückgegeben hat (JSON).
         chunks: Die Chunks in derselben Reihenfolge wie die Passagen im Prompt.
 
     Returns:
@@ -69,7 +42,7 @@ def parseAnswer(rawAnswer: str, chunks: list[Chunk]) -> AskResponse:
         OpenAIResponseError: Wenn die Antwort kein gültiges JSON mit "answer" ist.
     """
     try:
-        data = json.loads(rawAnswer)
+        data = json.loads(raw_answer)
     except json.JSONDecodeError as error:
         raise OpenAIResponseError("The model did not return valid JSON.") from error
     if not isinstance(data, dict) or not isinstance(data.get("answer"), str):

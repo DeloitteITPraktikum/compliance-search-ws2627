@@ -1,8 +1,6 @@
-"""Document types and the lookup of a document's type."""
+"""Document types supported by the ingestion pipeline."""
 
-import json
-from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 DocumentType = Literal[
     "regulation",
@@ -13,9 +11,4 @@ DocumentType = Literal[
     "circular",
 ]
 
-
-def get_document_type(document_id: str, metadata_folder: Path) -> DocumentType:
-    """Return the doc_type from <metadata_folder>/<document_id>.json."""
-    metadata_path = metadata_folder / f"{document_id}.json"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    return metadata["doc_type"]
+SUPPORTED_DOC_TYPES: tuple[DocumentType, ...] = get_args(DocumentType)

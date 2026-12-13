@@ -1,12 +1,16 @@
-"""Manual check of the system prompt with real LLM calls (DEL-110)."""
+"""Manual check of the system prompt with real LLM calls (DEL-110, DEL-111)."""
 
 import json
 
-from compliance_search.clients.clients_config import loadLlmSettings
-from compliance_search.clients.openai.general_openai_api import createOpenAIClient
-from compliance_search.clients.openai.llm_api import sendMessages
-from compliance_search.query.retrieval.prompt_builder import REFUSAL_DE, REFUSAL_EN, buildMessages
+from compliance_search.clients.clients_config import load_llm_settings
+from compliance_search.clients.openai.general_openai_api import create_openai_client
+from compliance_search.clients.openai.llm_api import send_messages
 from compliance_search.models import Chunk
+from compliance_search.query.retrieval.prompt_builder import (
+    REFUSAL_DE,
+    REFUSAL_EN,
+    build_messages,
+)
 
 # One example chunk (DORA Article 26) so the check runs without retrieval.
 TLPT_CHUNK = Chunk(
@@ -55,12 +59,12 @@ def check_answer(raw_answer: str, should_refuse: bool) -> str:
 
 
 def main() -> None:
-    settings = loadLlmSettings()
-    client = createOpenAIClient()
+    settings = load_llm_settings()
+    client = create_openai_client()
 
     for question, should_refuse in TEST_CASES:
-        messages = buildMessages(question, [TLPT_CHUNK])
-        raw_answer = sendMessages(client, settings, messages)
+        messages = build_messages(question, [TLPT_CHUNK])
+        raw_answer = send_messages(client, settings, messages)
         print(f"\nQuestion: {question}")
         print(f"Answer:   {raw_answer}")
         print(f"Result:   {check_answer(raw_answer, should_refuse)}")

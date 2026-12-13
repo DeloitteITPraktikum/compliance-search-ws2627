@@ -78,12 +78,12 @@ Bitte stellen Sie Ihre Frage: Wie oft muss ein TLPT durchgeführt werden?
 3. Die Frage wird als `AskRequest` aus `models.py` zurückgegeben. Dadurch wird die Frage als nichtleerer String validiert.
 4. `answer_from_terminal()` in `query/answer/firstanswer.py` übergibt die Frage an `answer_question()`.
 5. `answer_question()` in `query/answer/answer_pipeline.py`:
-   1. erstellt das Embedding der Frage (`createEmbedding`),
-   2. sucht die ähnlichsten Chunk-IDs in Supabase (`searchSimilarChunks`),
-   3. lädt die Chunks zu diesen IDs aus der Tabelle `chunks` (`loadChunksByIds`),
-   4. baut den System-Prompt, die nummerierten Passagen und die Frage (`buildMessages`),
-   5. sendet die Nachrichten an das LLM (`sendMessages`),
-   6. wandelt die JSON-Antwort des LLM in einen `AskResponse` um (`parseAnswer`).
+   1. erstellt das Embedding der Frage (`create_embedding`),
+   2. sucht die ähnlichsten Chunk-IDs in Supabase (`search_similar_chunks`),
+   3. lädt die Chunks zu diesen IDs aus der Tabelle `chunks` (`load_chunks_by_ids`),
+   4. baut den System-Prompt, die nummerierten Passagen und die Frage (`build_messages`),
+   5. sendet die Nachrichten an das LLM (`send_messages`),
+   6. wandelt die JSON-Antwort des LLM in einen `AskResponse` um (`parse_answer`).
 6. `print_response()` gibt Antwort, Quellen und gefundene Passagen aus.
 
 Vereinfacht:
@@ -94,11 +94,11 @@ Konsole
   -> (Sprache, AskRequest)
   -> answer_from_terminal()
   -> answer_question(question)
-       -> createEmbedding
-       -> searchSimilarChunks
-       -> loadChunksByIds
-       -> buildMessages -> sendMessages (LLM)
-       -> parseAnswer
+       -> create_embedding
+       -> search_similar_chunks
+       -> load_chunks_by_ids
+       -> build_messages -> send_messages (LLM)
+       -> parse_answer
   -> AskResponse
   -> print_response()
 ```
@@ -136,4 +136,4 @@ Die Funktion verwendet kein `input()` und kann daher auch vom HTTP-Endpunkt genu
 
 - Der Durchlauf ist vollständig verdrahtet: Embedding, Suche, Prompt, LLM und Quellen.
 - `POST /ask` in `api/app.py` nutzt weiterhin den Platzhalter in `query/answer/placeholder.py`. Für die Anbindung muss der Import auf `answer_pipeline.answer_question` geändert werden.
-- `retrieved` enthält die Treffer der Suche (`MATCH_COUNT` in `query/retrieval/vector_search.py`, aktuell 5). Das Handbuch nennt 10.
+- `retrieved` enthält die Treffer der Suche (`MATCH_COUNT` in `query/retrieval/vector_search.py`, aktuell 10).

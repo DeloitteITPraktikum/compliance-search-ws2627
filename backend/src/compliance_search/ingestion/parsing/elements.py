@@ -18,7 +18,6 @@ Only on some elements:
     n_rows        tables: number of rows
     n_cols        tables: number of columns
     rows          tables: the cell texts, row by row
-    markdown      tables: the table as Markdown
     rescued_from  headings that Docling took for a page header (see headings.py)
 """
 from docling_core.types.doc import (
@@ -33,10 +32,10 @@ from docling_core.types.doc import (
 def body_elements(doc: DoclingDocument) -> list[dict]:
     """Every body item of the document in reading order, as elements (without index)."""
     items = doc.iterate_items(included_content_layers={ContentLayer.BODY})
-    return [item_element(doc, item) for item, _level in items]
+    return [item_element(item) for item, _level in items]
 
 
-def item_element(doc: DoclingDocument, item) -> dict:
+def item_element(item) -> dict:
     """One Docling item as a dict (without its index)."""
     provs = getattr(item, "prov", None) or []
     pages = sorted({p.page_no for p in provs})
@@ -68,6 +67,5 @@ def item_element(doc: DoclingDocument, item) -> dict:
         element["n_cols"] = item.data.num_cols
         # A cell spanning several columns or rows appears in each of them
         element["rows"] = [[cell.text for cell in row] for row in item.data.grid]
-        element["markdown"] = item.export_to_markdown(doc=doc)
         element["text"] = ""
     return element

@@ -1,8 +1,7 @@
-"""Prompt-Erstellung für LLM-Anfragen (DEL-111).
+"""Build chat messages from a question and its retrieved passages."""
 
-Die einzige Stelle im Backend, an der System-Prompt, Frage und Chunks
-zu Chat-Nachrichten zusammengesetzt werden. Prompt-Änderungen nur hier.
-"""
+from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape
 
 from compliance_search.models import Chunk
 
@@ -37,41 +36,42 @@ Example of a refusal:
 """
 
 
-def formatChunk(number: int, chunk: Chunk) -> str:
-    """Format one chunk as a numbered passage with its source.
-
-    ``number`` is what the model cites as [n]; ``source`` (the chunk_id)
-    lets the backend map the citation back to the exact chunk.
-    """
+def format_chunk(number: int, chunk: Chunk) -> str:
+    """Keep the citation number and the exact chunk ID together."""
     if chunk.page_start == chunk.page_end:
         pages = str(chunk.page_start)
     else:
         pages = f"{chunk.page_start}-{chunk.page_end}"
 
-    return (
-        f'<passage id="{number}" source="{chunk.chunk_id}" '
-        f'document="{chunk.document_id}" version="{chunk.version}" '
-        f'article="{chunk.label}" pages="{pages}">\n'
-        f"{chunk.text}\n"
-        "</passage>"
+    passage = ET.Element(
+        "passage",
+        id=str(number),
+        source=chunk.chunk_id,
+        document=chunk.document_id,
+        version=chunk.version,
+        article=chunk.label,
+        pages=pages,
     )
+    passage.text = f"\n{chunk.text}\n"
+    return ET.tostring(passage, encoding="unicode")
 
-def buildUserMessage(question: str, chunks: list[Chunk]) -> str:
+
+def build_user_message(question: str, chunks: list[Chunk]) -> str:
     """Build the user message: numbered passages, then the question."""
-    if not question or not question.strip():
+    if not isinstance(question, str) or not question.strip():
         raise ValueError("question must be a non-empty string.")
 
     passages = "\n".join(
-        formatChunk(number, chunk) for number, chunk in enumerate(chunks, start=1)
+        format_chunk(number, chunk) for number, chunk in enumerate(chunks, start=1)
     )
     # The word "JSON" must appear in the user message,
     # otherwise the gateway rejects JSON mode.
-    return f"{passages}\n\n<question>{question.strip()}</question>\n\nAnswer in JSON."
+    return f"{passages}\n\n<question>{escape(question.strip())}</question>\n\nAnswer in JSON."
 
 
-def buildMessages(question: str, chunks: list[Chunk]) -> list[dict[str, str]]:
+def build_messages(question: str, chunks: list[Chunk]) -> list[dict[str, str]]:
     """Build the full chat messages: system prompt first, then the user message."""
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": buildUserMessage(question, chunks)},
+        {"role": "user", "content": build_user_message(question, chunks)},
     ]
