@@ -18,9 +18,9 @@ from compliance_search.clients.openai.embedding_api import create_embeddings
 from compliance_search.clients.openai.general_openai_api import create_openai_client
 from compliance_search.clients.rest.database_api import (
     create_database_session,
-    delete_table_row,
-    insert_table_row,
+    delete_table_rows,
     load_all_rows,
+    insert_table_rows,
     update_table_fields,
 )
 from compliance_search.ingestion.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
@@ -126,13 +126,17 @@ def update_document(
     embeddings = create_embeddings(embeddingClient, [chunk.embedding_text for chunk in to_embed])
     if len(embeddings) != len(to_embed):
         raise RuntimeError("Embedding count does not match chunk count")
-    for chunk, embedding in zip(to_embed, embeddings, strict=True):
-        insert_table_row(
+    if to_embed:
+        rows = [
+            build_row(chunk, embedding)
+            for chunk, embedding in zip(to_embed, embeddings, strict=True)
+        ]
+        insert_table_rows(
             session,
             supabaseUrl,
             CHUNKS_TABLE,
-            build_row(chunk, embedding),
-            conflictColumn="chunk_id",
+            rows,
+            conflict_column="chunk_id",
         )
 
     for chunk_id, fields in patches.items():
@@ -148,8 +152,8 @@ def update_document(
         if len(rows) != 1:
             raise RuntimeError(f"Could not update metadata for {chunk_id}")
 
-    for chunk_id in stale:
-        delete_table_row(session, supabaseUrl, CHUNKS_TABLE, "chunk_id", chunk_id)
+    if stale:
+        delete_table_rows(session, supabaseUrl, CHUNKS_TABLE, "chunk_id", stale)
 
     return {"stored": len(to_embed) + len(patches), "removed": len(stale)}
 
@@ -168,7 +172,7 @@ def remove_inactive_chunks(
     statuses: dict[str, str],
     stored_counts: Counter[str],
 ) -> dict[str, int]:
-    """Delete chunks for inactive documents, including on an otherwise idle run."""
+    """Delete chunks for non-active documents, including on an otherwise idle run."""
     report = {
         "documents_updated": 0,
         "documents_unchanged": 0,
@@ -177,17 +181,26 @@ def remove_inactive_chunks(
         "chunks_stored": 0,
         "chunks_removed": 0,
     }
-    for document_id, count in sorted(stored_counts.items()):
-        if statuses.get(document_id) == ACTIVE:
-            continue
+    inactive_documents = [
+        document_id
+        for document_id in sorted(stored_counts)
+        if statuses.get(document_id) != ACTIVE
+    ]
+    for document_id in inactive_documents:
         try:
-            delete_table_row(session, supabase_url, CHUNKS_TABLE, "document_id", document_id)
+            delete_table_rows(
+                session,
+                supabase_url,
+                CHUNKS_TABLE,
+                "document_id",
+                [document_id],
+            )
             report["documents_removed"] += 1
-            report["chunks_removed"] += count
-            print(f"{document_id}: no longer active ({statuses.get(document_id)}), removed {count} chunks")
+            report["chunks_removed"] += stored_counts[document_id]
+            print(f"{document_id}: inactive, removed {stored_counts[document_id]} chunks")
         except Exception as error:
             report["documents_failed"] += 1
-            print(f"ERROR: could not remove the chunks of {document_id}: {error}")
+            print(f"ERROR: could not remove chunks for inactive document {document_id}: {error}")
     return report
 
 

@@ -1,7 +1,7 @@
 """Supabase REST and Storage API client."""
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import requests
@@ -9,6 +9,7 @@ import requests
 from compliance_search.clients.rest.general_rest_api import send_api_request, start_session
 
 PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
+BULK_REQUEST_BATCH_SIZE = 100
 
 
 def create_database_session(apiKey: str) -> requests.Session:
@@ -62,6 +63,50 @@ def insert_table_row(
         timeout=timeout,
     )
     return response.json() if response.content else []
+
+
+def insert_table_rows(
+    session: requests.Session,
+    supabase_url: str,
+    table: str,
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    conflict_column: str | None = None,
+    timeout: int = 30,
+) -> None:
+    """Insert or upsert rows in bounded requests without returning row data."""
+    _validate_table_name(table)
+    if not rows:
+        return
+    if any(not row for row in rows):
+        raise ValueError("rows must not contain empty rows.")
+    columns = set(rows[0])
+    if any(set(row) != columns for row in rows[1:]):
+        raise ValueError("all rows must contain the same columns.")
+    if conflict_column is not None and (
+        not conflict_column
+        or any(character in conflict_column for character in "/?#,")
+        or conflict_column not in columns
+    ):
+        raise ValueError("conflict_column must be present in every row.")
+
+    headers = (
+        {"Prefer": "resolution=merge-duplicates,return=minimal"}
+        if conflict_column is not None
+        else {"Prefer": "return=minimal"}
+    )
+    params = {"on_conflict": conflict_column} if conflict_column is not None else None
+    for start in range(0, len(rows), BULK_REQUEST_BATCH_SIZE):
+        batch = rows[start:start + BULK_REQUEST_BATCH_SIZE]
+        send_api_request(
+            session,
+            "POST",
+            f"{supabase_url.rstrip('/')}/rest/v1/{table}",
+            params=params,
+            jsonData=[dict(row) for row in batch],
+            headers=headers,
+            timeout=timeout,
+        )
 
 
 def search_table_rows(
@@ -150,6 +195,42 @@ def delete_table_row(
         timeout=timeout,
     )
     return response.json() if response.content else []
+
+
+def delete_table_rows(
+    session: requests.Session,
+    supabase_url: str,
+    table: str,
+    column: str,
+    values: Sequence[str],
+    *,
+    timeout: int = 30,
+) -> None:
+    """Delete rows matching multiple values without returning deleted row data."""
+    _validate_table_name(table)
+    if not column or any(character in column for character in "/?#,"):
+        raise ValueError("column is invalid.")
+    if any(not isinstance(value, str) or not value for value in values):
+        raise ValueError("values must contain non-empty strings.")
+    unique_values = list(dict.fromkeys(values))
+    if not unique_values:
+        return
+
+    for start in range(0, len(unique_values), BULK_REQUEST_BATCH_SIZE):
+        batch = unique_values[start:start + BULK_REQUEST_BATCH_SIZE]
+        quoted_values = []
+        for value in batch:
+            escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+            quoted_values.append(f'"{escaped}"')
+        in_values = ",".join(quoted_values)
+        send_api_request(
+            session,
+            "DELETE",
+            f"{supabase_url.rstrip('/')}/rest/v1/{table}",
+            params={column: f"in.({in_values})"},
+            headers={"Prefer": "return=minimal"},
+            timeout=timeout,
+        )
 
 
 def get_table_field(

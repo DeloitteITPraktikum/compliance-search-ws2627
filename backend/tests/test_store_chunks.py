@@ -42,6 +42,8 @@ class FakeDatabase:
         self.chunks = {chunk.chunk_id: chunk for chunk in (chunks or [])}  # chunk_id -> Chunk
         self.failFor = failFor
         self.embedded = 0
+        self.saved_batches = []
+        self.deleted_batches = []
 
     def search(self, session, supabaseUrl, table, filters, *, columns="*", limit=None, offset=None, timeout=30):
         if table == "documents":
@@ -57,14 +59,15 @@ class FakeDatabase:
             ]
         return rows[offset:offset + limit]
 
-    def insert(self, session, supabaseUrl, table, row, *, conflictColumn=None, timeout=30):
+    def save(self, session, supabase_url, table, rows, *, conflict_column=None, timeout=30):
         assert table == "chunks"
-        assert conflictColumn == "chunk_id"
-        if row["document_id"] == self.failFor:
-            raise requests.HTTPError("insert or update violates foreign key constraint")
-        fields = {key: value for key, value in row.items() if key != "embedding_vector"}
-        self.chunks[row["chunk_id"]] = Chunk(**fields)
-        return [row]
+        assert conflict_column == "chunk_id"
+        self.saved_batches.append(list(rows))
+        for row in rows:
+            if row["document_id"] == self.failFor:
+                raise requests.HTTPError("insert or update violates foreign key constraint")
+            fields = {key: value for key, value in row.items() if key != "embedding_vector"}
+            self.chunks[row["chunk_id"]] = Chunk(**fields)
 
     def patch(self, session, url, table, column, value, fields, *, columns):
         assert (table, column, columns) == ("chunks", "chunk_id", "chunk_id")
@@ -79,6 +82,15 @@ class FakeDatabase:
             if getattr(chunk, column) != value
         }
 
+    def delete_many(self, session, supabase_url, table, column, values, *, timeout=30):
+        assert table == "chunks"
+        self.deleted_batches.append((column, list(values)))
+        values = set(values)
+        self.chunks = {
+            chunk_id: chunk for chunk_id, chunk in self.chunks.items()
+            if getattr(chunk, column) not in values
+        }
+
     def embed(self, client, texts):
         self.embedded += len(texts)
         return [[0.1] * 1024 for _ in texts]
@@ -86,8 +98,8 @@ class FakeDatabase:
 
 def use_fakes(monkeypatch, database):
     monkeypatch.setattr(database_api, "search_table_rows", database.search)
-    monkeypatch.setattr(store_chunks, "insert_table_row", database.insert)
-    monkeypatch.setattr(store_chunks, "delete_table_row", database.delete)
+    monkeypatch.setattr(store_chunks, "insert_table_rows", database.save)
+    monkeypatch.setattr(store_chunks, "delete_table_rows", database.delete_many)
     monkeypatch.setattr(store_chunks, "create_embeddings", database.embed)
     monkeypatch.setattr(store_chunks, "update_table_fields", database.patch)
 
@@ -130,7 +142,7 @@ def test_indexing_uses_gateway_batch_size(monkeypatch, size, expected):
     client = Mock()
     client.embeddings.create.side_effect = lambda **kwargs: embedding_response(len(kwargs["input"]))
     database = FakeDatabase()
-    monkeypatch.setattr(store_chunks, "insert_table_row", database.insert)
+    monkeypatch.setattr(store_chunks, "insert_table_rows", database.save)
     chunks = [make_chunk(f"Article {i}") for i in range(450)]
 
     store_chunks.update_document(None, URL, client, chunks[0].document_id, chunks, {})
@@ -147,9 +159,9 @@ def test_later_embedding_failure_leaves_document_untouched(monkeypatch):
         embedding_response(100),
         RuntimeError("gateway unavailable"),
     ]
-    insert, delete = Mock(), Mock()
-    monkeypatch.setattr(store_chunks, "insert_table_row", insert)
-    monkeypatch.setattr(store_chunks, "delete_table_row", delete)
+    save, delete = Mock(), Mock()
+    monkeypatch.setattr(store_chunks, "insert_table_rows", save)
+    monkeypatch.setattr(store_chunks, "delete_table_rows", delete)
     chunks = [make_chunk(f"Article {i}") for i in range(101)]
     documentId = chunks[0].document_id
     stored = {"obsolete": {"document_id": documentId, "text_hash": "old"}}
@@ -157,8 +169,25 @@ def test_later_embedding_failure_leaves_document_untouched(monkeypatch):
     with pytest.raises(RuntimeError, match="gateway unavailable"):
         store_chunks.update_document(None, URL, client, documentId, chunks, stored)
 
-    insert.assert_not_called()
+    save.assert_not_called()
     delete.assert_not_called()
+
+
+def test_failed_second_upsert_batch_preserves_stale_chunks(monkeypatch):
+    chunks = [make_chunk(f"Article {i}") for i in range(3)]
+    document_id = chunks[0].document_id
+    stored = {"obsolete": {"document_id": document_id}}
+    monkeypatch.setattr(store_chunks, "create_embeddings", FakeDatabase().embed)
+    monkeypatch.setattr(database_api, "BULK_REQUEST_BATCH_SIZE", 2)
+    send = Mock(side_effect=[Mock(), requests.HTTPError("second batch failed")])
+    monkeypatch.setattr(database_api, "send_api_request", send)
+
+    with pytest.raises(requests.HTTPError, match="second batch failed"):
+        store_chunks.update_document(None, URL, None, document_id, chunks, stored)
+
+    assert [call.args[1] for call in send.call_args_list] == ["POST", "POST"]
+    assert [len(call.kwargs["jsonData"]) for call in send.call_args_list] == [2, 1]
+    assert all(call.kwargs["params"] == {"on_conflict": "chunk_id"} for call in send.call_args_list)
 
 
 def test_new_document_stores_all_its_chunks(monkeypatch):
@@ -196,20 +225,71 @@ def test_changed_document_updates_changed_chunks_and_removes_old_ones(monkeypatc
     assert set(database.chunks) == {kept.chunk_id, changedNew.chunk_id}
     assert database.chunks[changedNew.chunk_id].text_hash == "new"
     assert database.embedded == 1
+    assert len(database.saved_batches) == 1
+    assert database.deleted_batches == [("chunk_id", [removed.chunk_id])]
     assert report["chunks_removed"] == 1
 
 
-def test_deleted_or_superseded_documents_lose_all_their_chunks(monkeypatch):
+def test_all_non_active_documents_lose_all_their_chunks(monkeypatch):
     database = FakeDatabase(
-        documents={"DELETED_EN": "deleted", "OLD_EN": "superseded", "KEPT_EN": "active"},
-        chunks=[make_chunk("Article 1", "DELETED_EN"), make_chunk("Article 1", "OLD_EN"), make_chunk("Article 1", "KEPT_EN")],
+        documents={
+            "DELETED_EN": "deleted",
+            "OLD_EN": "superseded",
+            "REPEALED_EN": "repealed",
+            "INACTIVE_EN": "inactive",
+            "KEPT_EN": "active",
+        },
+        chunks=[
+            make_chunk("Article 1", "DELETED_EN"),
+            make_chunk("Article 1", "OLD_EN"),
+            make_chunk("Article 1", "REPEALED_EN"),
+            make_chunk("Article 1", "INACTIVE_EN"),
+            make_chunk("Article 1", "UNKNOWN_EN"),
+            make_chunk("Article 1", "KEPT_EN"),
+        ],
     )
     use_fakes(monkeypatch, database)
 
     report = run([make_chunk("Article 1", "KEPT_EN")])
 
     assert set(database.chunks) == {"KEPT_EN#Article 1"}
+    assert database.deleted_batches == [
+        ("document_id", [document_id])
+        for document_id in ["DELETED_EN", "INACTIVE_EN", "OLD_EN", "REPEALED_EN", "UNKNOWN_EN"]
+    ]
+    assert report["documents_removed"] == 5
+    assert report["chunks_removed"] == 5
+
+
+def test_inactive_documents_are_deleted_independently(monkeypatch, capsys):
+    database = FakeDatabase(
+        documents={"A_EN": "deleted", "B_EN": "inactive", "C_EN": "superseded"},
+        chunks=[
+            make_chunk(documentId="A_EN"),
+            make_chunk(documentId="B_EN"),
+            make_chunk(documentId="C_EN"),
+        ],
+    )
+    use_fakes(monkeypatch, database)
+    delete = store_chunks.delete_table_rows
+    calls = []
+
+    def delete_one(session, supabase_url, table, column, values):
+        calls.append(values)
+        if values == ["B_EN"]:
+            raise RuntimeError("database unavailable")
+        delete(session, supabase_url, table, column, values)
+
+    monkeypatch.setattr(store_chunks, "delete_table_rows", delete_one)
+
+    report = run([])
+
+    assert calls == [["A_EN"], ["B_EN"], ["C_EN"]]
+    assert set(database.chunks) == {"B_EN#Article 5"}
     assert report["documents_removed"] == 2
+    assert report["chunks_removed"] == 2
+    assert report["documents_failed"] == 1
+    assert "inactive document B_EN" in capsys.readouterr().out
 
 
 def test_chunks_of_inactive_documents_are_not_stored(monkeypatch):
@@ -261,7 +341,7 @@ def test_changed_chunker_version_updates_unchanged_text(monkeypatch):
     assert database.chunks[old.chunk_id].chunker_version == "3"
 
 
-def test_inactive_chunks_removed_without_new_chunks(monkeypatch):
+def test_all_non_active_chunks_removed_without_new_chunks(monkeypatch):
     database = FakeDatabase(
         documents={
             "DELETED_EN": "deleted",
@@ -280,6 +360,12 @@ def test_inactive_chunks_removed_without_new_chunks(monkeypatch):
 
     assert database.chunks == {}
     assert report["documents_removed"] == 3
+    assert report["chunks_removed"] == 3
+    assert database.deleted_batches == [
+        ("document_id", ["DELETED_EN"]),
+        ("document_id", ["OLD_EN"]),
+        ("document_id", ["REPEALED_EN"]),
+    ]
 
 
 def sync_fakes(monkeypatch, database, metadata, chunks):
@@ -289,7 +375,7 @@ def sync_fakes(monkeypatch, database, metadata, chunks):
     monkeypatch.setattr(sync, "create_database_session", Mock())
     monkeypatch.setattr(sync, "create_openai_client", Mock())
     monkeypatch.setattr(sync, "load_active_documents", Mock(return_value=[metadata]))
-    monkeypatch.setattr(sync, "load_document_statuses", Mock(return_value={metadata["id"]: "active"}))
+    monkeypatch.setattr(sync, "load_document_statuses", lambda *_: database.documents.copy())
     monkeypatch.setattr(sync, "load_stored_chunks", Mock(wraps=store_chunks.load_stored_chunks))
     monkeypatch.setattr(sync, "download_pdf", Mock(return_value=b"pdf"))
     monkeypatch.setattr(sync, "create_converter", Mock())

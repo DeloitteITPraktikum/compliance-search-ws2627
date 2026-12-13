@@ -209,26 +209,28 @@ def pipeline(monkeypatch):
     monkeypatch.setattr(store_chunks, "load_document_statuses", lambda *_: {row["id"]: "active" for row in rows})
     monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: {})
     monkeypatch.setattr(store_chunks, "create_embeddings", lambda client, texts: [[0.1] for _ in texts])
-    insert, delete = Mock(), Mock()
-    monkeypatch.setattr(store_chunks, "insert_table_row", insert)
-    monkeypatch.setattr(store_chunks, "delete_table_row", delete)
-    return rows, insert, delete
+    save, delete = Mock(), Mock()
+    monkeypatch.setattr(store_chunks, "insert_table_rows", save)
+    monkeypatch.setattr(store_chunks, "delete_table_rows", delete)
+    return rows, save, delete
 
 
 def test_update_chunks_skips_unsupported_types_without_failing(pipeline):
-    rows, insert, _ = pipeline
+    rows, save, _ = pipeline
     rows.insert(0, {"id": "OTHER", "doc_type": "unsupported"})
 
     report = update.update_chunks("https://example.test", "database-key", "gateway-key")
 
-    assert [call.args[3]["label"] for call in insert.call_args_list] == ["Recital 1", "Article 1"]
+    assert [row["label"] for call in save.call_args_list for row in call.args[3]] == [
+        "Recital 1", "Article 1",
+    ]
     assert report["chunks"]["documents_failed"] == 0
     assert report["chunks"]["chunks_stored"] == 2
 
 
 @pytest.mark.parametrize("stage", ["download", "parse", "chunk"])
 def test_failed_document_is_reported_after_indexing_the_next_one(stage, pipeline, monkeypatch, capsys):
-    rows, insert, delete = pipeline
+    rows, save, delete = pipeline
     rows.insert(0, {**METADATA, "id": "BROKEN"})
     stored = {"previous": {"document_id": "BROKEN", "text_hash": "old"}}
     monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: stored)
@@ -244,12 +246,16 @@ def test_failed_document_is_reported_after_indexing_the_next_one(stage, pipeline
         update.update_chunks("https://example.test", "database-key")
 
     assert f"could not {stage} BROKEN" in capsys.readouterr().out
-    assert [call.args[3]["document_id"] for call in insert.call_args_list] == [METADATA["id"]] * 2
+    assert [
+        row["document_id"]
+        for call in save.call_args_list
+        for row in call.args[3]
+    ] == [METADATA["id"]] * 2
     delete.assert_not_called()
 
 
 def test_partial_conversion_preserves_indexed_chunks_and_reports_parse_failure(pipeline, monkeypatch, capsys):
-    _, insert, delete = pipeline
+    _, save, delete = pipeline
     stored = {"previous": {"document_id": METADATA["id"], "text_hash": "old"}}
     monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: stored)
     monkeypatch.setattr(update, "download_pdf", lambda *_: blank_pdf())
@@ -262,17 +268,17 @@ def test_partial_conversion_preserves_indexed_chunks_and_reports_parse_failure(p
         update.update_chunks("https://example.test", "database-key")
 
     assert "partial_success" in capsys.readouterr().out
-    insert.assert_not_called()
+    save.assert_not_called()
     delete.assert_not_called()
 
 
 def test_chunk_command_counts_failures_from_all_stages(pipeline, monkeypatch, capsys):
-    rows, insert, _ = pipeline
+    rows, save, _ = pipeline
     rows.extend({**METADATA, "id": doc_id} for doc_id in ["BAD_PDF", "NO_UNITS", "DB_ERROR"])
     monkeypatch.setattr(update, "download_pdf", Mock(side_effect=[OSError("offline"), b"a", b"b", b"c"]))
     parse = Mock(side_effect=[ValueError("Docling found no text"), ELEMENTS[:2], ELEMENTS])
     monkeypatch.setattr(parsing, "parse_pdf_bytes", parse)
-    insert.side_effect = RuntimeError("write failed")
+    save.side_effect = RuntimeError("write failed")
     monkeypatch.setenv("SUPABASE_URL", "https://example.test")
     monkeypatch.setenv("SUPABASE_API_KEY", "database-key")
 
@@ -284,7 +290,7 @@ def test_chunk_command_counts_failures_from_all_stages(pipeline, monkeypatch, ca
 
 
 def test_nightly_refresh_fails_even_when_no_download_succeeds(pipeline, monkeypatch):
-    rows, insert, delete = pipeline
+    rows, save, delete = pipeline
     rows.append({**METADATA, "id": "ALSO_BROKEN"})
     monkeypatch.setenv("GATEWAY_KEY", "gateway-key")
     monkeypatch.setenv("SUPABASE_API_KEY", "database-key")
@@ -294,13 +300,13 @@ def test_nightly_refresh_fails_even_when_no_download_succeeds(pipeline, monkeypa
     with pytest.raises(RuntimeError, match="download=2"):
         refresh.refresh_search_data()
 
-    insert.assert_not_called()
+    save.assert_not_called()
     delete.assert_not_called()
 
 
 def test_indexing_failure_alone_fails_the_refresh(pipeline):
-    _, insert, _ = pipeline
-    insert.side_effect = RuntimeError("write failed")
+    _, save, _ = pipeline
+    save.side_effect = RuntimeError("write failed")
 
     with pytest.raises(RuntimeError, match="index=1"):
         update.update_chunks("https://example.test", "database-key")
