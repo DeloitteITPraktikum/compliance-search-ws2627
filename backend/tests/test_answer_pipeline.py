@@ -18,23 +18,30 @@ SOURCE = {"passage": 1, "quote": "at least every 3 years"}
 OTHER = {"passage": 2, "quote": "A &amp; B apply  to both."}
 
 
-def test_only_second_passage_is_cited(capsys):
+def test_only_second_passage_is_cited_with_its_full_page_range(capsys):
     raw = json.dumps({"answer": "Both [2].", "sources": [OTHER]})
     response = parse_answer(raw, HITS)
     assert response.answer == "Both [1]."
     assert [p.article for p in response.retrieved] == ["Article 26", "Recital 3"]
     citation, = response.citations
+    assert (citation.page_start, citation.page_end) == (1, 2)
     assert (citation.article, citation.quote) == ("Recital 3", "A & B apply to both.")
     print_response("EN", response)
     output = capsys.readouterr().out
-    assert "Both [1]." in output and "[1] 32022R2554_EN" in output
+    assert "Both [1]." in output and "[1] 32022R2554_EN" in output and "Recital 3, S. 1–2" in output
+
+
+def test_terminal_shows_a_single_page_once(capsys):
+    response = parse_answer(json.dumps({"answer": "Testing [1].", "sources": [SOURCE]}), HITS)
+    print_response("EN", response)
+    assert "Article 26, S. 46\n" in capsys.readouterr().out
 
 
 def test_reordered_sources_and_repeated_markers_are_renumbered_once():
     raw = json.dumps({"answer": "Both [2]. Testing [1] [2].", "sources": [OTHER, SOURCE]})
     response = parse_answer(raw, HITS)
     assert response.answer == "Both [1]. Testing [2] [1]."
-    assert response.citations[1].page == 46
+    assert response.citations[1].page_start == response.citations[1].page_end == 46
     assert response.citations[1].version == TLPT_CHUNK.version
 
 

@@ -79,7 +79,8 @@ def parse_answer(raw_answer: str, chunks: list[Chunk]) -> AskResponse:
             document_id=chunk.document_id,
             version=chunk.version,
             article=chunk.label,
-            page=chunk.page_start,
+            page_start=chunk.page_start,
+            page_end=chunk.page_end,
             quote=quote,
         )
         # One passage can support multiple claims with different verbatim quotes.

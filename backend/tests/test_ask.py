@@ -1,4 +1,4 @@
-"""Tests for POST /ask: citations, retrieval and error handling."""
+"""Tests for POST /ask: citation ranges, retrieval and error handling."""
 import json
 from unittest.mock import MagicMock
 
@@ -12,12 +12,17 @@ from compliance_search.query.answer.prompt_check import TLPT_CHUNK
 from compliance_search.query.retrieval import vector_search
 from compliance_search.query.retrieval.prompt_builder import REFUSAL_DE, REFUSAL_EN
 
-CITATION_FIELDS = {"document_id", "version", "article", "page", "quote"}
+CITATION_FIELDS = {"document_id", "version", "article", "page_start", "page_end", "quote"}
 RETRIEVED_FIELDS = {"document_id", "article"}
 
 
 @pytest.fixture
-def gateway(monkeypatch):
+def page_start():
+    return TLPT_CHUNK.page_start
+
+
+@pytest.fixture
+def gateway(monkeypatch, page_start):
     """Run the actual HTTP route and pipeline with local gateway and database responses."""
     monkeypatch.setenv("GATEWAY_KEY", "test")
     monkeypatch.setenv("SUPABASE_API_KEY", "test")
@@ -28,6 +33,7 @@ def gateway(monkeypatch):
     gateway = client.__enter__.return_value
     gateway.embeddings.create.return_value.data = [MagicMock(index=0, embedding=[0.1, 0.2])]
     row = TLPT_CHUNK.model_dump()
+    row["page_start"] = page_start
 
     def match(session, method, url, *, jsonData, timeout):
         assert method == "POST" and url == "https://db.invalid/rest/v1/rpc/match_chunks"
@@ -46,7 +52,8 @@ def client(gateway):
     return TestClient(app)
 
 
-def test_ask_returns_the_generated_answer_and_source(client, gateway):
+@pytest.mark.parametrize("page_start", [46, 45])
+def test_ask_returns_the_passage_page_range(client, gateway, page_start):
     chat = gateway.chat.completions.create
     chat.return_value.choices[0].message.content = json.dumps({
         "answer": "Testing at least every three years [1].",
@@ -62,7 +69,7 @@ def test_ask_returns_the_generated_answer_and_source(client, gateway):
     assert body["answer"] == "Testing at least every three years [1]."
     citation, = body["citations"]
     assert citation["quote"] == "at least every 3 years"
-    assert citation["page"] == 46
+    assert (citation["page_start"], citation["page_end"]) == (page_start, 46)
     assert body["retrieved"] == [{"document_id": TLPT_CHUNK.document_id, "article": "Article 26"}]
     assert set(citation) == CITATION_FIELDS
     for passage in body["retrieved"]:

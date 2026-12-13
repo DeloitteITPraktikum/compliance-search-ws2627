@@ -20,8 +20,10 @@ def print_response(language: str, response: AskResponse) -> None:
     if not response.citations:
         print("  (keine)")
     for number, citation in enumerate(response.citations, start=1):
-        page = f", S. {citation.page}" if citation.page is not None else ""
-        print(f"  [{number}] {citation.document_id} ({citation.version}) | {citation.article}{page}")
+        pages = str(citation.page_start)
+        if citation.page_end != citation.page_start:
+            pages += f"–{citation.page_end}"
+        print(f"  [{number}] {citation.document_id} ({citation.version}) | {citation.article}, S. {pages}")
         print(f"      \"{citation.quote}\"")
 
     print("\nRetrieved passages:")

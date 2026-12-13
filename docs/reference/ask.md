@@ -1,6 +1,6 @@
 # POST /ask
 
-The one interface the grader, the frontend and the hidden test runs call.
+The one interface the grader, the frontend and the hidden test runs call. Citations replace the single `page` field in [`handbook/01-task.md`](../../handbook/01-task.md#the-interface-we-test) with `page_start` and `page_end`.
 
 The API and [terminal](../../backend/src/compliance_search/query/answer/README.md) use the same [answer pipeline](../../backend/src/compliance_search/query/answer/answer_pipeline.py). Each valid question uses the gateway and reads Supabase. Set `GATEWAY_KEY` and `SUPABASE_API_KEY` using [the environment template](../../setup/.env.example). Set `SUPABASE_URL` to override the team project. The database needs the [current migrations](document-synchronization.md#deployment) and indexed passages.
 
@@ -36,7 +36,7 @@ Status `200`:
   "answer": "At least every 3 years [1].",
   "citations": [
     {"document_id": "32022R2554_EN", "version": "2022-12-14", "article": "Article 26",
-     "page": 46,
+     "page_start": 46, "page_end": 46,
      "quote": "shall carry out at least every 3 years advanced testing by means of TLPT"}
   ],
   "retrieved": [{"document_id": "32022R2554_EN", "article": "Article 26"}]
@@ -50,11 +50,14 @@ Status `200`:
 | `citations[].document_id` | string | `id` from the document API |
 | `citations[].version` | string | `version_date` from the document API |
 | `citations[].article` | string | The article label, for example `Article 26` |
-| `citations[].page` | integer or null | First PDF page of the cited passage |
+| `citations[].page_start` | integer | First PDF page of the cited passage |
+| `citations[].page_end` | integer | Last PDF page of the cited passage, inclusive |
 | `citations[].quote` | string | The quoted passage |
 | `retrieved` | list | Up to 10 passages from vector search, best first |
 | `retrieved[].document_id` | string | `id` from the document API |
 | `retrieved[].article` | string | The article label |
+
+For a single page, both values are equal. For pages 45–46, the API returns `"page_start": 45, "page_end": 46`. The index records the passage boundaries, so the exact page of a quote within that range is unknown.
 
 Markers in `answer` refer to the one-based position in `citations`. A passage can contribute multiple distinct quotes. The backend checks each quote against the passage text, allowing differences in whitespace and XML escaping. This check cannot prove the model interpreted the passage correctly.
 

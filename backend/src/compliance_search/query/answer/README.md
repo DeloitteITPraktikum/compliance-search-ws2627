@@ -32,6 +32,8 @@ bestimmt die Antwortsprache. Die Suche berücksichtigt beide Dokumentensprachen.
    Eine ungültige Antwort wird verworfen. Die API liefert dann HTTP 500, ohne
    das Modell erneut um eine Antwort zu bitten.
 
-`[1]` bezeichnet den ersten Eintrag in `citations`.
+`[1]` bezeichnet den ersten Eintrag in `citations`. `page_start` und `page_end` geben
+die erste und letzte PDF-Seite der Passage an. Die Konsole zeigt z. B. „S. 45–46“.
+Bei einseitigen Passagen sind beide Werte gleich. Die Konsole zeigt dann z. B. „S. 46“.
 `retrieved` enthält nur die ursprünglichen Suchtreffer. Weitere Details stehen in
 der [API-Referenz](../../../../../docs/reference/ask.md).
