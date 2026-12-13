@@ -68,6 +68,51 @@ def test_invalid_or_misattributed_quote(quote):
         parse_answer(raw, HITS)
 
 
+@pytest.mark.parametrize(("text", "quote"), [
+    ("Report within 15 days.", "5 days"),
+    ("Report within 15 days.", "Report within 1"),
+    ("A rate of 2.5 percent.", "5 percent"),
+    ("Der Satz beträgt 2,5 Prozent.", "Der Satz beträgt 2"),
+    ("The rate is 2.5 percent.", "The rate is 2."),
+    ("The rate is 2.5 percent.", ".5 percent"),
+    ("A rate of -5 percent.", "5 percent"),
+    ("A rate of −5 percent.", "5 percent"),
+    ("The fine is 1\u202f500 EUR.", "500 EUR"),
+    ("The fine is 1 500 EUR.", "The fine is 1"),
+    ("Testing is infrequent.", "frequent"),
+    ("Die Prüfungen beginnen.", "Die Prüfung"),
+])
+def test_quote_cannot_cut_through_a_word_or_number(text, quote):
+    chunk = TLPT_CHUNK.model_copy(update={"text": text})
+    raw = json.dumps({"answer": "Claim [1].", "sources": [dict(SOURCE, quote=quote)]})
+    with pytest.raises(OpenAIResponseError):
+        parse_answer(raw, [chunk])
+
+
+@pytest.mark.parametrize(("text", "quote"), [
+    ("Usually 15 days, sometimes 5 days.", "5 days"),
+    ("Der Satz beträgt 2,5 Prozent.", "2,5 Prozent"),
+    ("The balance is −1\u00a0500.25 EUR.", "−1 500.25 EUR"),
+    ("See Annex 1 2026 edition.", "2026 edition"),
+    ("See Article 26a.", "Article 26a"),
+    ("See Article 26(1).", "(1)"),
+    ("The term is “A+B”.", "A+B"),
+])
+def test_quote_accepts_complete_occurrences_and_literal_punctuation(text, quote):
+    chunk = TLPT_CHUNK.model_copy(update={"text": text})
+    raw = json.dumps({"answer": "Claim [1].", "sources": [dict(SOURCE, quote=quote)]})
+    assert parse_answer(raw, [chunk]).citations[0].quote == quote
+
+
+@pytest.mark.parametrize("marker", [
+    "[-1]", "[ 99 ]", "[99", "99]", "[[1]]", "[1]]", "[1, 2]", "[01]", "[1\n2]",
+])
+def test_valid_marker_does_not_hide_a_malformed_one(marker):
+    raw = json.dumps({"answer": f"Testing [1]. More {marker}.", "sources": [SOURCE]})
+    with pytest.raises(OpenAIResponseError):
+        parse_answer(raw, HITS)
+
+
 @pytest.mark.parametrize("data", [
     {}, [], {"answer": "Claim [1]."}, {"sources": []},
     {"answer": " ", "sources": []}, {"answer": "Claim", "sources": []},

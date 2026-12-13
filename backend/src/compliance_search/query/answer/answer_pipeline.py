@@ -13,6 +13,10 @@ from compliance_search.models import AskResponse, Chunk, Citation, RetrievedPass
 from compliance_search.query.retrieval.prompt_builder import REFUSAL_DE, REFUSAL_EN, build_messages
 from compliance_search.query.retrieval.vector_search import retrieve_passages
 
+PASSAGE_MARKER = re.compile(r"\[[1-9][0-9]*\]")
+# Keep signs, grouped thousands and decimal separators together, e.g. −1 500,25.
+WORD_OR_NUMBER = re.compile(r"[+−-]?\d+(?: \d{3}\b)*(?:[.,]\d+)*\w*|\w+")
+
 
 def answer_question(question: str) -> AskResponse:
     """Embed the question, retrieve passages and validate the model's answer."""
@@ -39,14 +43,26 @@ class ModelAnswer(BaseModel):
 
 
 def verified_quote(quote: str, chunk: Chunk) -> str:
-    """Match the original words, allowing whitespace and the prompt's XML escaping."""
+    """Match whole words and numbers, allowing whitespace and the prompt's XML escaping."""
     text = " ".join(chunk.text.split())
     quote = " ".join(quote.split())
-    if quote not in text:
-        quote = unescape(quote)
-    if not quote or quote not in text:
-        raise OpenAIResponseError("The quote is absent from the cited passage.")
-    return quote
+    if not quote:
+        raise OpenAIResponseError("The quote is empty.")
+
+    # Neither edge of the quote may fall inside a word or number. A later
+    # occurrence can still be valid, as in "usually 15 days, sometimes 5 days".
+    inside_tokens = {
+        position
+        for token in WORD_OR_NUMBER.finditer(text)
+        for position in range(token.start() + 1, token.end())
+    }
+    for candidate in (quote, unescape(quote)):
+        start = text.find(candidate)
+        while start != -1:
+            if start not in inside_tokens and start + len(candidate) not in inside_tokens:
+                return candidate
+            start = text.find(candidate, start + 1)
+    raise OpenAIResponseError("The quote is absent from the cited passage.")
 
 
 def parse_answer(raw_answer: str, chunks: list[Chunk]) -> AskResponse:
@@ -88,9 +104,12 @@ def parse_answer(raw_answer: str, chunks: list[Chunk]) -> AskResponse:
         citations.append(citation)
         markers.setdefault(f"[{number}]", []).append(f"[{len(citations)}]")
 
-    marker = re.compile(r"\[[0-9][^\]\n]*\]")
-    if not citations or set(marker.findall(answer)) != set(markers) or not marker.sub("", answer).strip():
+    # Square brackets in the answer are reserved for complete passage markers.
+    prose = PASSAGE_MARKER.sub("", answer)
+    if "[" in prose or "]" in prose:
+        raise OpenAIResponseError("Malformed source marker in the answer.")
+    if not citations or not prose.strip() or set(PASSAGE_MARKER.findall(answer)) != set(markers):
         raise OpenAIResponseError("The answer and its source markers do not agree.")
 
-    answer = marker.sub(lambda match: " ".join(markers[match[0]]), answer)
+    answer = PASSAGE_MARKER.sub(lambda match: " ".join(markers[match[0]]), answer)
     return AskResponse(answer=answer, citations=citations, retrieved=retrieved)

@@ -59,7 +59,9 @@ Status `200`:
 
 For a single page, both values are equal. For pages 45–46, the API returns `"page_start": 45, "page_end": 46`. The index records the passage boundaries, so the exact page of a quote within that range is unknown.
 
-Markers in `answer` refer to the one-based position in `citations`. A passage can contribute multiple distinct quotes. The backend checks each quote against the passage text, allowing differences in whitespace and XML escaping. This check cannot prove the model interpreted the passage correctly.
+Square brackets in `answer` are reserved for citation markers. Each marker refers to a one-based position in `citations`. Multiple references appear as separate markers such as `[1] [2]`. A malformed marker invalidates the answer even if other markers are valid.
+
+A passage can contribute multiple distinct quotes. The backend matches each quote against the passage text, allowing differences in whitespace and XML escaping. A quote must preserve whole words and numbers. For example, `5 days` cannot be quoted from `15 days`. This check cannot prove the model interpreted the passage correctly.
 
 An unanswerable question returns the fixed refusal in the question language with empty citations and the available search hits. If the model returns invalid JSON, citations or quotes, the API returns HTTP 500 without asking the model for another answer.
 
