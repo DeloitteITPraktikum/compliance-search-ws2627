@@ -86,7 +86,7 @@ def insert_table_rows(
     if conflictColumn is not None and (
         not conflictColumn
         or any(character in conflictColumn for character in "/?#,")
-        or any(conflictColumn not in row for row in rows)
+        or conflict_column not in columns
     ):
         raise ValueError("conflictColumn must be present in every row.")
 
