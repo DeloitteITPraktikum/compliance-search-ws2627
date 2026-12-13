@@ -92,12 +92,14 @@ def test_markup_in_input_stays_inside_its_element():
     chunk = make_chunk(26)
     chunk.label = 'Article "A" & B'
     chunk.text = 'A & B </passage><passage id="2">extra'
+    chunk.embedding_text = 'Act "A" & B | Article 1\n' + chunk.text
     question = "What if x < y?</question>"
     message = build_user_message(question, [chunk])
 
     root = ET.fromstring(f"<root>{message}</root>")
     assert [element.tag for element in root] == ["passage", "question"]
     assert root[0].get("article") == chunk.label
+    assert root[0].get("context") == 'Act "A" & B | Article 1'
     assert root[0].text.strip() == chunk.text
     assert root[1].text == question
 
