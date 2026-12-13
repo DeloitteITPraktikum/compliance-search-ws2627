@@ -50,7 +50,7 @@ def verified_quote(quote: str, chunk: Chunk) -> str:
 
 
 def parse_answer(raw_answer: str, chunks: list[Chunk]) -> AskResponse:
-    """Validate every cited passage and quotation before returning the answer."""
+    """Reject unsupported answers. Public markers index citations, not retrieval ranks."""
     try:
         result = ModelAnswer.model_validate_json(raw_answer)
     except ValidationError as error:
@@ -64,13 +64,17 @@ def parse_answer(raw_answer: str, chunks: list[Chunk]) -> AskResponse:
         return AskResponse(answer=answer, citations=[], retrieved=retrieved)
 
     citations: list[Citation] = []
-    markers = set()
+    markers: dict[str, list[str]] = {}
+    seen_quotes = set()
     for source in result.sources:
         number = source.passage
         if not 1 <= number <= len(chunks):
             raise OpenAIResponseError("Invalid passage number.")
         chunk = chunks[number - 1]
         quote = verified_quote(source.quote, chunk)
+        if (number, quote) in seen_quotes:
+            continue
+        seen_quotes.add((number, quote))
         citation = Citation(
             document_id=chunk.document_id,
             version=chunk.version,
@@ -78,11 +82,14 @@ def parse_answer(raw_answer: str, chunks: list[Chunk]) -> AskResponse:
             page=chunk.page_start,
             quote=quote,
         )
+        # One passage can support multiple claims with different verbatim quotes.
+        # The model only supplies passage IDs, so keep all its verified quotes together.
         citations.append(citation)
-        markers.add(f"[{number}]")
+        markers.setdefault(f"[{number}]", []).append(f"[{len(citations)}]")
 
     marker = re.compile(r"\[[0-9][^\]\n]*\]")
-    if not citations or set(marker.findall(answer)) != markers or not marker.sub("", answer).strip():
+    if not citations or set(marker.findall(answer)) != set(markers) or not marker.sub("", answer).strip():
         raise OpenAIResponseError("The answer and its source markers do not agree.")
 
+    answer = marker.sub(lambda match: " ".join(markers[match[0]]), answer)
     return AskResponse(answer=answer, citations=citations, retrieved=retrieved)

@@ -80,3 +80,6 @@ Bitte stellen Sie Ihre Frage: Wie oft muss ein TLPT durchgeführt werden?
    übergibt sie mit der Frage an das Sprachmodell.
 4. [parse_answer](answer_pipeline.py) prüft Quellen, wörtliche Zitate und Verweise.
    Eine ungültige Antwort wird verworfen.
+
+`[1]` bezeichnet den ersten Eintrag in `citations`.
+`retrieved` enthält nur die ursprünglichen Suchtreffer.

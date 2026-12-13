@@ -5,6 +5,7 @@ import pytest
 
 from compliance_search.clients.openai.general_openai_api import OpenAIResponseError
 from compliance_search.query.answer.answer_pipeline import parse_answer
+from compliance_search.query.answer.firstanswer import print_response
 from compliance_search.query.answer.prompt_check import TLPT_CHUNK
 from compliance_search.query.retrieval.prompt_builder import REFUSAL_DE, REFUSAL_EN
 
@@ -17,10 +18,24 @@ SOURCE = {"passage": 1, "quote": "at least every 3 years"}
 OTHER = {"passage": 2, "quote": "A &amp; B apply  to both."}
 
 
-def test_valid_quote_matches_whitespace_and_escaped_text():
-    response = parse_answer(json.dumps({"answer": "Both [2].", "sources": [OTHER]}), HITS)
+def test_only_second_passage_is_cited(capsys):
+    raw = json.dumps({"answer": "Both [2].", "sources": [OTHER]})
+    response = parse_answer(raw, HITS)
+    assert response.answer == "Both [1]."
+    assert [p.article for p in response.retrieved] == ["Article 26", "Recital 3"]
     citation, = response.citations
     assert (citation.article, citation.quote) == ("Recital 3", "A & B apply to both.")
+    print_response("EN", response)
+    output = capsys.readouterr().out
+    assert "Both [1]." in output and "[1] 32022R2554_EN" in output
+
+
+def test_reordered_sources_and_repeated_markers_are_renumbered_once():
+    raw = json.dumps({"answer": "Both [2]. Testing [1] [2].", "sources": [OTHER, SOURCE]})
+    response = parse_answer(raw, HITS)
+    assert response.answer == "Both [1]. Testing [2] [1]."
+    assert response.citations[1].page == 46
+    assert response.citations[1].version == TLPT_CHUNK.version
 
 
 @pytest.mark.parametrize("refusal", [REFUSAL_DE, REFUSAL_EN])
@@ -65,3 +80,15 @@ def test_rejects_malformed_or_unsupported_answer(data):
 def test_non_json_answer():
     with pytest.raises(OpenAIResponseError):
         parse_answer("Here is your answer.", HITS)
+
+
+def test_two_quotes_from_one_passage_keep_both_references_without_duplicates():
+    raw = json.dumps({
+        "answer": "Findings [1].",
+        "sources": [SOURCE, SOURCE, {"passage": 1, "quote": "advanced testing by means of TLPT"}],
+    })
+    response = parse_answer(raw, HITS)
+    assert response.answer == "Findings [1] [2]."
+    assert [citation.quote for citation in response.citations] == [
+        SOURCE["quote"], "advanced testing by means of TLPT",
+    ]
