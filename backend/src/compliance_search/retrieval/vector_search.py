@@ -18,11 +18,16 @@ from compliance_search.clients.openai.embedding_api import createEmbeddings
 from compliance_search.clients.openai.general_openai_api import createOpenAIClient
 from compliance_search.clients.rest.general_rest_api import sendApiRequest, startSession
 
+import json
+
+from compliance_search.clients.rest.database_api import searchTableRows
+from compliance_search.processing.chunks import Chunk
+
 # Name der SQL-Funktion in Supabase, falls die umbenannt wird nur hier ändern
 MATCH_FUNCTION = "match_chunks"
 
 # wie viele Chunks wir höchstens zurückhaben wollen
-MATCH_COUNT = 5
+MATCH_COUNT = 10
 # Mindestähnlichkeit, alles darunter fliegt raus (1.0 wäre exakt gleich)
 MIN_SIMILARITY = 0.7
 # wie viele Sekunden wir höchstens auf Supabase warten
@@ -72,6 +77,38 @@ def searchSimilarChunks(
     # daraus nehmen wir nur die chunk_ids und geben sie als Liste zurück
     return [str(row["chunk_id"]) for row in rows]
 
+def loadChunksByIds(
+    session: requests.Session,
+    supabaseUrl: str,
+    chunkIds: list[str],
+) -> list[Chunk]:
+    """Load chunks from the database by their IDs."""
+    if not chunkIds:
+        return []
+
+    ids = ",".join(json.dumps(chunkId) for chunkId in chunkIds)
+
+    rows = searchTableRows(
+        session,
+        supabaseUrl,
+        "chunks",
+        {"chunk_id": f"in.({ids})"},
+        columns=",".join(Chunk.model_fields),
+    )
+
+    chunksById = {}
+
+    for row in rows:
+        chunk = Chunk.model_validate(row)
+        chunksById[chunk.chunk_id] = chunk
+
+    chunks = []
+
+    for chunkId in chunkIds:
+        if chunkId in chunksById:
+            chunks.append(chunksById[chunkId])
+
+    return chunks
 
 def main() -> int:
     # TODO: Nur zum Ausprobieren. Später kommt die Frage vom Backend-Endpunkt

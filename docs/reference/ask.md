@@ -2,7 +2,7 @@
 
 The one interface the grader, the frontend and the hidden test runs call. Its format is fixed by [`handbook/01-task.md`](../../handbook/01-task.md#the-interface-we-test).
 
-The answer is a placeholder for now: every question gets the same fixed example answer from `compliance_search/answer/placeholder.py`.
+The endpoint forwards each question to the retrieval and answer generation pipeline. Relevant document passages are retrieved using vector search, passed to the LLM, and returned with validated citations.
 
 ## Start the app
 
@@ -13,7 +13,7 @@ uv sync
 uv run uvicorn compliance_search.api.app:app --port 8000
 ```
 
-The app listens on `http://localhost:8000`. It needs no key and no `.env`.
+The app listens on `http://localhost:8000`. The retrieval and answer generation pipeline requires valid gateway and Supabase API credentials configured in `setup/.env`.
 FastAPI serves interactive docs at `http://localhost:8000/docs`.
 
 ## Request
@@ -56,6 +56,13 @@ Status `200`:
 | `retrieved[].article` | string | The article label |
 
 The models live in `backend/src/compliance_search/models.py`.
+
+## No relevant results
+
+If the corpus does not contain an answer, the endpoint
+returns HTTP 200 with a refusal message and an empty
+citations list. The retrieved list contains the passages
+found by the search, if any.
 
 ## Errors
 

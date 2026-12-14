@@ -33,7 +33,7 @@ def test_calls_match_function_with_defaults(fakeRequest):
     assert args == (session, "POST", "https://test.supabase.co/rest/v1/rpc/match_chunks")
     assert kwargs["jsonData"] == {
         "query_embedding": [0.1, 0.2],
-        "match_count": 5,
+        "match_count": 10,
         "min_similarity": 0.7,
     }
 
@@ -47,3 +47,50 @@ def test_empty_embedding_raises(fakeRequest):
     with pytest.raises(ValueError):
         searchSimilarChunks(MagicMock(), SUPABASE_URL, [])
     fakeRequest.assert_not_called()
+
+def test_load_chunks_preserves_order(monkeypatch):
+    row = {
+        "chunk_id": "chunk_1",
+        "document_id": "doc_1",
+        "family_id": "doc_1",
+        "version": "2022-12-14",
+        "language": "EN",
+        "doc_type": "regulation",
+        "unit_type": "article",
+        "label": "Article 26",
+        "title": None,
+        "headings": [],
+        "page_start": 46,
+        "page_end": 46,
+        "text": "Test text",
+        "embedding_text": "Test text",
+        "chunker_version": "3",
+        "text_hash": "test",
+    }
+
+    row2 = row.copy()
+    row2["chunk_id"] = "chunk_2"
+
+    fake = MagicMock(return_value=[row, row2])
+    monkeypatch.setattr(vector_search, "searchTableRows", fake)
+
+    result = vector_search.loadChunksByIds(
+        MagicMock(), SUPABASE_URL, ["chunk_2", "chunk_1"]
+    )
+
+    assert len(result) == 2
+    assert result[0].chunk_id == "chunk_2"
+    assert result[1].chunk_id == "chunk_1"
+    assert result[0].text == "Test text"
+
+
+def test_load_chunks_empty_ids(monkeypatch):
+    fake = MagicMock()
+    monkeypatch.setattr(vector_search, "searchTableRows", fake)
+
+    result = vector_search.loadChunksByIds(
+        MagicMock(), SUPABASE_URL, []
+    )
+
+    assert result == []
+    fake.assert_not_called()
