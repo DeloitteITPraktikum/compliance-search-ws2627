@@ -1,18 +1,19 @@
 # Frontend
 
-The web interface of Compliance Search, built with Next.js (App Router, TypeScript, Tailwind CSS) and hosted on Vercel.
+RegLens is the web interface of Compliance Search, built with Next.js, React and TypeScript.
 Why Next.js and Vercel: [decision 0012](../docs/decisions/0012-frontend-framework-and-hosting.md).
 
 ## Requirements
 
-- Node.js 20.9 or newer (the current LTS works), with npm
+- Node.js 20.19+, 22.13+ or 24+ with npm for the Next.js and ESLint scripts
 
 ## Start locally
 
-From the repository root:
+Start [FastAPI](../docs/reference/ask.md#start-the-app) on port 8000 first.
+In a second terminal, from the repository root:
 
     cd frontend
-    npm install
+    npm ci
     npm run dev
 
 Then open http://localhost:3000. Stop the server with `Ctrl + C`.
@@ -25,13 +26,18 @@ Then open http://localhost:3000. Stop the server with `Ctrl + C`.
 | `npm start` | Runs the built version locally |
 | `npm run lint` | Checks the code with ESLint |
 
-## Deployment
+## From landing page to evidence
 
-The frontend is deployed on Vercel (team account `it-praktikum-deloitte-3220`, Hobby plan) with the Root Directory set to `frontend`.
+1. The [landing page](app/page.tsx) at `/` opens [the search tool](app/search/page.tsx) at
+   `/search`. A topic fills in an editable question. Only submitting the form runs a search.
+2. The tool sends `{"question":"…"}` to [`POST /ask`](../docs/reference/ask.md).
+   Each question is independent. Earlier answers only live in the open workspace.
+3. Clicking a number opens the [source panel](app/search/source-panel.tsx) with the
+   corresponding entry from that answer's citations. It loads the edition and legal
+   notice from `GET /documents/{document_id}` and the original PDF from
+   `GET /documents/{document_id}/file`.
 
-- A push to `main` updates the production site: URL follows once the repository is connected
-- Every pull request gets its own preview link
-
-## Keys
-
-Never put API keys in the frontend: everything in the browser is public. Only the backend holds keys.
+[Next.js rewrites](next.config.ts) forward these paths to FastAPI on
+`http://127.0.0.1:8000`. Set `BACKEND_URL` to another backend base URL before
+starting development or building for production. Only the Python backend needs
+the gateway and database keys.

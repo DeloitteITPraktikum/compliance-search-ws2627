@@ -1,0 +1,149 @@
+import { useEffect, useRef, useState } from "react";
+import { FileIcon } from "../sources";
+
+export type Citation = {
+  document_id: string;
+  version: string;
+  article: string;
+  page: number;
+  page_start: number;
+  page_end: number;
+  quote: string;
+};
+
+type Metadata = {
+  id: string;
+  title: string;
+  version_date: string;
+  attribution: string;
+  binding_note: string;
+};
+
+export function SourcePanel({
+  citations,
+  selected,
+  select,
+  close,
+  german,
+}: {
+  citations: Citation[];
+  selected: number;
+  select: (index: number) => void;
+  close: () => void;
+  german: boolean;
+}) {
+  const title = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const trigger = document.activeElement;
+    title.current?.focus();
+    return () => {
+      if (trigger instanceof HTMLElement) trigger.focus();
+    };
+  }, []);
+
+  const source = citations[selected];
+  return (
+    <aside id="evidence-panel" aria-labelledby="evidence-title">
+      <div className="evidence-bar">
+        <h2 tabIndex={-1} ref={title} id="evidence-title">
+          {german ? "Quellen" : "Sources"}
+        </h2>
+        <div id="evidence-switch">
+          {citations.map((citation, i) => (
+            <button
+              key={i}
+              className="pick-source"
+              aria-pressed={selected === i}
+              title={citation.article}
+              onClick={() => select(i)}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </div>
+        <button className="evidence-icon" aria-label={german ? "Schließen" : "Close"} onClick={close}>
+          ×
+        </button>
+      </div>
+      <Passage key={source.document_id + ":" + source.version} source={source} german={german} />
+    </aside>
+  );
+}
+
+function Passage({ source, german }: { source: Citation; german: boolean }) {
+  const [metadata, setMetadata] = useState<Metadata | null | undefined>(undefined);
+  const path = "/documents/" + encodeURIComponent(source.document_id);
+  const pdf = path + "/file#page=" + source.page;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(path, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const data: Metadata = await response.json();
+        if (data.id !== source.document_id || data.version_date !== source.version) throw new Error();
+        setMetadata(data);
+      } catch {
+        if (!controller.signal.aborted) setMetadata(null);
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, [path, source.document_id, source.version]);
+
+  return (
+    <div className="evidence-body">
+      <div id="evidence-intro">
+        <div className="evidence-id">
+          <FileIcon />
+          <div>
+            <h3>{source.article}</h3>
+            <p>
+              {source.document_id} · Version {source.version}
+            </p>
+            <p>
+              {german ? "PDF-Seite" : "PDF page"} {source.page_start}
+              {source.page_end !== source.page_start && "–" + source.page_end}
+            </p>
+          </div>
+        </div>
+        <div className="snippet">
+          <div key={source.quote} id="wording">
+            <blockquote dir="auto">
+              <mark>{source.quote}</mark>
+            </blockquote>
+          </div>
+        </div>
+      </div>
+      <div id="evidence-footer">
+        {metadata === undefined && (
+          <p role="status">{german ? "Quelle wird geladen …" : "Loading source …"}</p>
+        )}
+        {metadata === null && (
+          <p role="alert">
+            {german
+              ? "Die zitierte Fassung und ihre Quellenhinweise sind nicht verfügbar."
+              : "This edition and its source notice are unavailable."}
+          </p>
+        )}
+        {metadata && (
+          <>
+            <div className="evidence-notice notice">
+              <p>
+                <strong>{metadata.title}</strong>
+              </p>
+              <p>{metadata.attribution}</p>
+              <p>{metadata.binding_note}</p>
+            </div>
+            <a className="pdf link" href={pdf} target="_blank" rel="noopener noreferrer">
+              {german ? "PDF öffnen" : "Open PDF"} ↗
+            </a>
+          </>
+        )}
+      </div>
+      {metadata && <iframe key={pdf} title={metadata.title} src={pdf + "&toolbar=0&view=FitH"} />}
+    </div>
+  );
+}

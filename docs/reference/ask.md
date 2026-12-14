@@ -1,6 +1,6 @@
 # POST /ask
 
-The one interface the grader, the frontend and the hidden test runs call. Citations replace the single `page` field in [`handbook/01-task.md`](../../handbook/01-task.md#the-interface-we-test) with `page_start` and `page_end`.
+The grader and the [RegLens frontend](../../frontend/README.md) both call [the handbook interface](../../handbook/01-task.md#the-interface-we-test). The response includes the full PDF page range alongside `page`.
 
 The API and [terminal](../../backend/src/compliance_search/query/answer/README.md) use the same [answer pipeline](../../backend/src/compliance_search/query/answer/answer_pipeline.py). Each valid question uses the gateway and reads Supabase. Set `GATEWAY_KEY` and `SUPABASE_API_KEY` using [the environment template](../../setup/.env.example). Set `SUPABASE_URL` to override the team project. The database needs the [current migrations](document-synchronization.md#deployment) and indexed passages.
 
@@ -36,7 +36,7 @@ Status `200`:
   "answer": "At least every 3 years [1].",
   "citations": [
     {"document_id": "32022R2554_EN", "version": "2022-12-14", "article": "Article 26",
-     "page_start": 46, "page_end": 46,
+     "page": 46, "page_start": 46, "page_end": 46,
      "quote": "shall carry out at least every 3 years advanced testing by means of TLPT"}
   ],
   "retrieved": [{"document_id": "32022R2554_EN", "article": "Article 26"}]
@@ -50,6 +50,7 @@ Status `200`:
 | `citations[].document_id` | string | `id` from the document API |
 | `citations[].version` | string | `version_date` from the document API |
 | `citations[].article` | string | The article label, for example `Article 26` |
+| `citations[].page` | integer | PDF jump target, equal to `page_start` |
 | `citations[].page_start` | integer | First PDF page of the cited passage |
 | `citations[].page_end` | integer | Last PDF page of the cited passage, inclusive |
 | `citations[].quote` | string | The quoted passage |
@@ -75,6 +76,22 @@ Errors use FastAPI's default format: a JSON object with a `detail` field.
 |---|---|---|
 | `422` | `question` is missing, empty, only whitespace or not a string, or the body is not valid JSON | `{"detail": [{"type": "missing", "loc": ["body", "question"], "msg": "Field required", ...}]}` |
 | `500` | An unexpected error inside the app. The details go to the server log | `{"detail": "Internal server error"}` |
+
+## Source links
+
+When a reader opens a citation, the UI calls two read-only FastAPI routes.
+Both use the [document service](../../handbook/03-document-api.md) with the backend's
+`GATEWAY_KEY`. The external service also owns the full catalogue and health routes.
+
+| Route | Result |
+|---|---|
+| `GET /documents/{document_id}` | `id`, `title`, `version_date`, `attribution` and `binding_note` from the cited edition |
+| `GET /documents/{document_id}/file` | Original PDF bytes as `application/pdf`. Append `#page=46` in the browser to jump to a page. |
+
+The UI compares the ID and version date with the citation before displaying the
+[original legal notice](../../handbook/05-corpus.md#the-legal-notice) and the PDF.
+If the service cannot supply that edition, the cited quote remains readable.
+Missing and deleted documents return 404 and 410 respectively.
 
 ## Tests
 
