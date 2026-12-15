@@ -4,7 +4,6 @@ name: Evaluate compliance search
 # Start it by hand: Actions tab, "evaluate", "Run workflow", then pick main or
 # the branch of a pull request. From a terminal:
 #   gh workflow run evaluate.yml --ref <branch>
-# This is a stencil: fill in the two TODO steps once your app exists.
 on:
   workflow_dispatch:
 
@@ -39,7 +38,7 @@ jobs:
           fi
 
           uv sync --project backend
-          uv run --project backend uvicorn compliance_search.api.app:app --host 127.0.0.1 --port 8000 > app.log 2>&1 &
+          backend/.venv/bin/python -m uvicorn compliance_search.api.app:app --host 127.0.0.1 --port 8000 > app.log 2>&1 &
           echo $! > app.pid
 
       # Höchstens zwei Minuten warten, bis die lokale App erreichbar ist.
