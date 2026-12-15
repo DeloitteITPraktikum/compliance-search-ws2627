@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 import requests
 
+from compliance_search import backend_config
 from compliance_search.clients.rest import database_api
 from compliance_search.ingestion.indexing import store_chunks
 from compliance_search.ingestion.sync import update_chunks as sync
@@ -135,10 +136,9 @@ def embedding_response(count):
 
 @pytest.mark.parametrize("size, expected", [(None, [150, 150, 150]), ("120", [120, 120, 120, 90])])
 def test_indexing_uses_gateway_batch_size(monkeypatch, size, expected):
-    monkeypatch.delenv("EMBEDDING_BATCH_SIZE", raising=False)
     if size is not None:
-        monkeypatch.setenv("EMBEDDING_BATCH_SIZE", size)
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1")
+        monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_BATCH_SIZE", int(size))
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 1)
     client = Mock()
     client.embeddings.create.side_effect = lambda **kwargs: embedding_response(len(kwargs["input"]))
     database = FakeDatabase()
@@ -152,8 +152,8 @@ def test_indexing_uses_gateway_batch_size(monkeypatch, size, expected):
 
 
 def test_later_embedding_failure_leaves_document_untouched(monkeypatch):
-    monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "100")
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_BATCH_SIZE", 100)
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 1)
     client = Mock()
     client.embeddings.create.side_effect = [
         embedding_response(100),

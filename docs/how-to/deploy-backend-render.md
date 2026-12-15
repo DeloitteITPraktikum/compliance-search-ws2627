@@ -20,7 +20,7 @@ We use Render Free to host our FastAPI backend as a Docker container.
 5. Add `PORT=8000` under Environment Variables.
 6. Deploy the service.
 
-Set `GATEWAY_KEY` and `SUPABASE_API_KEY` as Render secrets before deployment. Check `SUPABASE_URL` and the [database migrations](../reference/document-synchronization.md#deployment).
+Set `GATEWAY_KEY` and `SUPABASE_API_KEY` as Render secrets before deployment. Check `DEFAULT_DATABASE_API_URL` in [backend_config.py](../../backend/src/compliance_search/backend_config.py) and the [database migrations](../reference/document-synchronization.md#deployment).
 
 ## Backend URL
 

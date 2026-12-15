@@ -1,22 +1,27 @@
 """Settings for the model gateway, document API and Supabase.
 
-Loaders read the environment at call time. Credentials stay out of object reprs.
+Non-secret settings come from backend_config; API credentials come from the environment.
+Credentials stay out of object reprs.
 """
 
 import math
 import os
 from dataclasses import dataclass, field
 
-DEFAULT_GATEWAY_URL = "https://tud-llm.pgoell.com/v1"
-DEFAULT_DOCUMENT_API_URL = "https://tud-docs.pgoell.com"
-DEFAULT_DATABASE_API_URL = "https://lnzvigpjsxzxdlndesdb.supabase.co"
-DEFAULT_LLM_MODEL = "gpt-6-luna"
-DEFAULT_LLM_REASONING_EFFORT = "low"
-DEFAULT_TIMEOUT_SECONDS = 60.0
-DEFAULT_MAX_RETRIES = 2
-DEFAULT_EMBEDDING_MODEL = "qwen3-embedding"
-DEFAULT_EMBEDDING_BATCH_SIZE = 150
-DEFAULT_EMBEDDING_DIMENSIONS = 1024
+from compliance_search import backend_config
+
+DEFAULT_DATABASE_API_URL = backend_config.DEFAULT_DATABASE_API_URL
+DEFAULT_DOCUMENT_API_URL = backend_config.DEFAULT_DOCUMENT_API_URL
+DEFAULT_EMBEDDING_BATCH_SIZE = backend_config.DEFAULT_EMBEDDING_BATCH_SIZE
+DEFAULT_EMBEDDING_DIMENSIONS = backend_config.DEFAULT_EMBEDDING_DIMENSIONS
+DEFAULT_EMBEDDING_MODEL = backend_config.DEFAULT_EMBEDDING_MODEL
+DEFAULT_GATEWAY_URL = backend_config.DEFAULT_GATEWAY_URL
+DEFAULT_LLM_MAX_RETRIES = backend_config.DEFAULT_LLM_MAX_RETRIES
+DEFAULT_LLM_MODEL = backend_config.DEFAULT_LLM_MODEL
+DEFAULT_LLM_REASONING_EFFORT = backend_config.DEFAULT_LLM_REASONING_EFFORT
+DEFAULT_LLM_TIMEOUT_SECONDS = backend_config.DEFAULT_LLM_TIMEOUT_SECONDS
+DEFAULT_TIMEOUT_SECONDS = backend_config.DEFAULT_LLM_TIMEOUT_SECONDS
+DEFAULT_MAX_RETRIES = backend_config.DEFAULT_LLM_MAX_RETRIES
 
 
 @dataclass(frozen=True)
@@ -58,14 +63,14 @@ class DatabaseApiSettings:
 
 def load_document_api_settings() -> DocumentApiSettings:
     return DocumentApiSettings(
-        docsUrl=os.getenv("DOCS_URL", DEFAULT_DOCUMENT_API_URL),
+        docsUrl=backend_config.DEFAULT_DOCUMENT_API_URL,
         gatewayKey=os.getenv("GATEWAY_KEY"),
     )
 
 
 def load_database_api_settings() -> DatabaseApiSettings:
     return DatabaseApiSettings(
-        supabaseUrl=os.getenv("SUPABASE_URL", DEFAULT_DATABASE_API_URL),
+        supabaseUrl=backend_config.DEFAULT_DATABASE_API_URL,
         supabaseApiKey=os.getenv("SUPABASE_API_KEY"),
     )
 
@@ -76,24 +81,24 @@ def load_openai_client_settings(
     timeout: float | None = None,
     maxRetries: int | None = None,
 ) -> OpenAIClientSettings:
-    """Explicit overrides take precedence. Empty keys and URLs fall back to the environment."""
+    """Explicit arguments override backend defaults; the API key comes from the environment."""
     key = apiKey or os.getenv("GATEWAY_KEY")
     if not key:
         raise RuntimeError("GATEWAY_KEY is missing! Set it in setup/.env.")
 
     if timeout is None:
-        timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS))
+        timeout = backend_config.DEFAULT_LLM_TIMEOUT_SECONDS
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite number greater than zero.")
 
     if maxRetries is None:
-        maxRetries = int(os.getenv("LLM_MAX_RETRIES", DEFAULT_MAX_RETRIES))
+        maxRetries = backend_config.DEFAULT_LLM_MAX_RETRIES
     if maxRetries < 0:
         raise ValueError("maxRetries must not be negative.")
 
     return OpenAIClientSettings(
         apiKey=key,
-        baseUrl=baseUrl or os.getenv("GATEWAY_URL", DEFAULT_GATEWAY_URL),
+        baseUrl=baseUrl or backend_config.DEFAULT_GATEWAY_URL,
         timeoutSeconds=timeout,
         maxRetries=maxRetries,
     )
@@ -105,20 +110,20 @@ def load_llm_settings() -> LlmSettings:
     return LlmSettings(
         apiKey=client.apiKey,
         baseUrl=client.baseUrl,
-        model=os.getenv("LLM_MODEL", DEFAULT_LLM_MODEL),
-        reasoningEffort=os.getenv("LLM_REASONING_EFFORT", DEFAULT_LLM_REASONING_EFFORT),
+        model=backend_config.DEFAULT_LLM_MODEL,
+        reasoningEffort=backend_config.DEFAULT_LLM_REASONING_EFFORT,
         timeoutSeconds=client.timeoutSeconds,
         maxRetries=client.maxRetries,
     )
 
 
 def load_embedding_settings() -> EmbeddingSettings:
-    batchSize = int(os.getenv("EMBEDDING_BATCH_SIZE", DEFAULT_EMBEDDING_BATCH_SIZE))
+    batchSize = backend_config.DEFAULT_EMBEDDING_BATCH_SIZE
     if batchSize < 1:
-        raise ValueError("EMBEDDING_BATCH_SIZE must be greater than zero.")
+        raise ValueError("DEFAULT_EMBEDDING_BATCH_SIZE must be greater than zero.")
 
     return EmbeddingSettings(
-        model=os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL),
+        model=backend_config.DEFAULT_EMBEDDING_MODEL,
         batchSize=batchSize,
-        dimensions=int(os.getenv("EMBEDDING_DIMENSIONS", DEFAULT_EMBEDDING_DIMENSIONS)),
+        dimensions=backend_config.DEFAULT_EMBEDDING_DIMENSIONS,
     )

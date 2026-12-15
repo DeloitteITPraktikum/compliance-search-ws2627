@@ -6,10 +6,17 @@ from typing import Any
 
 import requests
 
+from compliance_search.backend_config import (
+    DATABASE_BULK_REQUEST_BATCH_SIZE,
+    DATABASE_PAGE_SIZE,
+    DATABASE_REQUEST_TIMEOUT_SECONDS,
+    DOCUMENT_STORAGE_BUCKET,
+    STORAGE_REQUEST_TIMEOUT_SECONDS,
+)
 from compliance_search.clients.rest.general_rest_api import send_api_request, start_session
 
-PAGE_SIZE = 1000  # Supabase returns at most 1000 rows per request
-BULK_REQUEST_BATCH_SIZE = 100
+PAGE_SIZE = DATABASE_PAGE_SIZE  # Supabase returns at most 1000 rows per request
+BULK_REQUEST_BATCH_SIZE = DATABASE_BULK_REQUEST_BATCH_SIZE
 
 
 def create_database_session(apiKey: str) -> requests.Session:
@@ -29,7 +36,7 @@ def insert_table_row(
     row: Mapping[str, Any],
     *,
     conflictColumn: str | None = None,
-    timeout: int = 30,
+    timeout: int = DATABASE_REQUEST_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
     """Insert a row and return its stored representation.
 
@@ -72,7 +79,7 @@ def insert_table_rows(
     rows: Sequence[Mapping[str, Any]],
     *,
     conflict_column: str | None = None,
-    timeout: int = 30,
+    timeout: int = DATABASE_REQUEST_TIMEOUT_SECONDS,
 ) -> None:
     """Insert or upsert rows in bounded requests without returning row data."""
     _validate_table_name(table)
@@ -118,7 +125,7 @@ def search_table_rows(
     columns: str = "*",
     limit: int | None = None,
     offset: int | None = None,
-    timeout: int = 30,
+    timeout: int = DATABASE_REQUEST_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
     """Read one page with PostgREST filters such as {"status": "eq.active"}.
 
@@ -179,7 +186,7 @@ def delete_table_row(
     column: str,
     value: str,
     *,
-    timeout: int = 30,
+    timeout: int = DATABASE_REQUEST_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
     """Delete every row matching the equality filter and return the deleted rows."""
     _validate_table_name(table)
@@ -204,7 +211,7 @@ def delete_table_rows(
     column: str,
     values: Sequence[str],
     *,
-    timeout: int = 30,
+    timeout: int = DATABASE_REQUEST_TIMEOUT_SECONDS,
 ) -> None:
     """Delete rows matching multiple values without returning deleted row data."""
     _validate_table_name(table)
@@ -241,7 +248,7 @@ def get_table_field(
     rowValue: str,
     column: str,
     *,
-    timeout: int = 30,
+    timeout: int = DATABASE_REQUEST_TIMEOUT_SECONDS,
 ) -> Any:
     """Read one field from a unique match.
 
@@ -277,7 +284,7 @@ def update_table_field(
     column: str,
     value: Any,
     *,
-    timeout: int = 30,
+    timeout: int = DATABASE_REQUEST_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
     """Update every matching row and return the updated rows.
 
@@ -297,7 +304,7 @@ def update_table_fields(
     fields: Mapping[str, Any],
     *,
     columns: str = "*",
-    timeout: int = 30,
+    timeout: int = DATABASE_REQUEST_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
     """Patch several fields together, returning the selected columns of the affected rows."""
     _validate_table_name(table)
@@ -333,8 +340,8 @@ def upload_pdf(
     pdfBytes: bytes,
     documentId: str,
     *,
-    bucket: str = "documents",
-    timeout: int = 60,
+    bucket: str = DOCUMENT_STORAGE_BUCKET,
+    timeout: int = STORAGE_REQUEST_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
     """Upload or replace a PDF without checking its file format.
 
@@ -373,8 +380,8 @@ def download_pdf(
     supabaseUrl: str,
     documentId: str,
     *,
-    bucket: str = "documents",
-    timeout: int = 60,
+    bucket: str = DOCUMENT_STORAGE_BUCKET,
+    timeout: int = STORAGE_REQUEST_TIMEOUT_SECONDS,
 ) -> bytes:
     """Return the stored bytes without parsing or validating the PDF."""
     storagePath = _pdf_storage_path(documentId)
@@ -393,8 +400,8 @@ def pdf_exists(
     supabaseUrl: str,
     documentId: str,
     *,
-    bucket: str = "documents",
-    timeout: int = 60,
+    bucket: str = DOCUMENT_STORAGE_BUCKET,
+    timeout: int = STORAGE_REQUEST_TIMEOUT_SECONDS,
 ) -> bool:
     """Check with HEAD. Treat HTTP 400 and 404 as missing and propagate other errors."""
     storagePath = _pdf_storage_path(documentId)
@@ -418,8 +425,8 @@ def delete_pdf(
     supabaseUrl: str,
     documentId: str,
     *,
-    bucket: str = "documents",
-    timeout: int = 60,
+    bucket: str = DOCUMENT_STORAGE_BUCKET,
+    timeout: int = STORAGE_REQUEST_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
     """Delete one PDF using the Storage prefixes list. Return [] for a non-list response."""
     storagePath = _pdf_storage_path(documentId)

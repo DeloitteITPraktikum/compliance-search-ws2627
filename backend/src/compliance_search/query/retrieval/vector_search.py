@@ -5,6 +5,13 @@ from collections.abc import Sequence
 
 import requests
 
+from compliance_search.backend_config import (
+    CHUNKS_TABLE,
+    RETRIEVAL_MATCH_COUNT,
+    RETRIEVAL_MATCH_FUNCTION,
+    RETRIEVAL_MIN_SIMILARITY,
+    RETRIEVAL_REQUEST_TIMEOUT_SECONDS,
+)
 from compliance_search.clients.clients_config import load_database_api_settings
 from compliance_search.clients.openai.embedding_api import create_embedding
 from compliance_search.clients.openai.general_openai_api import create_openai_client
@@ -12,10 +19,10 @@ from compliance_search.clients.rest.database_api import create_database_session,
 from compliance_search.clients.rest.general_rest_api import send_api_request
 from compliance_search.models import Chunk
 
-MATCH_FUNCTION = "match_chunks"
-MATCH_COUNT = 10
+MATCH_FUNCTION = RETRIEVAL_MATCH_FUNCTION
+MATCH_COUNT = RETRIEVAL_MATCH_COUNT
 # The RPC requires a threshold. -1 includes the full cosine similarity range.
-MIN_SIMILARITY = -1.0
+MIN_SIMILARITY = RETRIEVAL_MIN_SIMILARITY
 CHUNK_COLUMNS = ",".join(Chunk.model_fields)
 
 
@@ -34,7 +41,7 @@ def search_similar_chunks(
             "match_count": MATCH_COUNT,
             "min_similarity": MIN_SIMILARITY,
         },
-        timeout=30,
+        timeout=RETRIEVAL_REQUEST_TIMEOUT_SECONDS,
     )
     rows = response.json() if response.content else []
     return [row["chunk_id"] for row in rows]
@@ -48,7 +55,7 @@ def load_chunks_by_ids(
         return []
     quoted = ",".join(json.dumps(key, ensure_ascii=False) for key in chunk_ids)
     rows = search_table_rows(
-        session, supabase_url, "chunks", {"chunk_id": f"in.({quoted})"},
+        session, supabase_url, CHUNKS_TABLE, {"chunk_id": f"in.({quoted})"},
         columns=CHUNK_COLUMNS, limit=len(chunk_ids),
     )
     by_id = {row["chunk_id"]: Chunk.model_validate(row) for row in rows}

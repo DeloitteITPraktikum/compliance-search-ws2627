@@ -48,6 +48,10 @@ import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
+from compliance_search.backend_config import (
+    ACTIVE_DOCUMENT_STATUS,
+    VERIFY_DOCUMENT_LIST_TTL_SECONDS,
+)
 from compliance_search.ingestion.chunking.chunker import PipelineTrace, trace_elements
 from compliance_search.ingestion.downloading.download import is_up_to_date, load_active_documents
 from compliance_search.ingestion.local_output import LOCAL_OUTPUT, PARSED_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
@@ -64,13 +68,14 @@ VERIFY_ROOT = LOCAL_OUTPUT / "verify"
 DOCLING_ROOT = PARSED_FOLDER / "docling"  # <doc_type>/<id>/elements.jsonl
 
 DOCUMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
-LIST_TTL_SECONDS = 300
+LIST_TTL_SECONDS = VERIFY_DOCUMENT_LIST_TTL_SECONDS
+API_KEY_ENV_VARS = frozenset({"GATEWAY_KEY", "SUPABASE_API_KEY", "KEY"})
 
 
 # --- environment ------------------------------------------------------------------
 
 def load_env_file(path: Path = ENV_FILE) -> list[str]:
-    """Read KEY=VALUE lines into os.environ without overriding set variables.
+    """Load API keys from KEY=VALUE lines without overriding set variables.
 
     Done here and not with `uv run --env-file`, which breaks on the spaces in the
     repository path. Returns the names that were set.
@@ -90,7 +95,7 @@ def load_env_file(path: Path = ENV_FILE) -> list[str]:
             value = value[1:-1]
         elif " #" in value:
             value = value.split(" #", 1)[0].rstrip()
-        if key and key not in os.environ:
+        if key in API_KEY_ENV_VARS and key not in os.environ:
             os.environ[key] = value
             loaded.append(key)
     return loaded
@@ -125,7 +130,7 @@ def document_api_source(url: str, key: str) -> DocumentSource:
     def active() -> list[dict[str, Any]]:
         result = list_documents(session, url)
         rows = result.get("documents", []) if isinstance(result, dict) else result
-        return [row for row in rows if row.get("status") == "active"]
+        return [row for row in rows if row.get("status") == ACTIVE_DOCUMENT_STATUS]
 
     return DocumentSource("document_api", active, lambda document_id: download_documents(session, url, document_id))
 
@@ -149,7 +154,9 @@ def source_from_env() -> DocumentSource | None:
 def supported_documents(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Active rows of a doc type with a pipeline, sorted by doc type, then id."""
     kept = [row for row in rows
-            if row.get("status") == "active" and row.get("doc_type") in SUPPORTED_DOC_TYPES and row.get("id")]
+            if row.get("status") == ACTIVE_DOCUMENT_STATUS
+            and row.get("doc_type") in SUPPORTED_DOC_TYPES
+            and row.get("id")]
     return sorted(kept, key=lambda row: (row["doc_type"], row["id"]))
 
 

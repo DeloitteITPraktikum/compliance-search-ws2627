@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
+from compliance_search import backend_config
 from compliance_search.api import app as app_module
 from compliance_search.api.app import app
 from compliance_search.query.answer import answer_pipeline
@@ -26,8 +27,8 @@ def gateway(monkeypatch, page_start):
     """Run the actual HTTP route and pipeline with local gateway and database responses."""
     monkeypatch.setenv("GATEWAY_KEY", "test")
     monkeypatch.setenv("SUPABASE_API_KEY", "test")
-    monkeypatch.setenv("SUPABASE_URL", "https://db.invalid")
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    monkeypatch.setattr(backend_config, "DEFAULT_DATABASE_API_URL", "https://db.invalid")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 2)
     client = MagicMock()
     monkeypatch.setattr(answer_pipeline, "create_openai_client", lambda: client)
     gateway = client.__enter__.return_value

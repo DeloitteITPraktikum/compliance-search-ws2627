@@ -5,6 +5,7 @@ import pytest
 import requests
 from fastapi.testclient import TestClient
 
+from compliance_search import backend_config
 from compliance_search.api.app import app
 
 DOCUMENT = "/documents/32022R2554_DE"
@@ -12,7 +13,7 @@ DOCUMENT = "/documents/32022R2554_DE"
 
 @pytest.fixture
 def upstream(monkeypatch):
-    monkeypatch.setenv("DOCS_URL", "https://documents.test")
+    monkeypatch.setattr(backend_config, "DEFAULT_DOCUMENT_API_URL", "https://documents.test")
     monkeypatch.setenv("GATEWAY_KEY", "backend-only")
     response = Mock(status_code=200)
 

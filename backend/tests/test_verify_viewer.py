@@ -159,16 +159,22 @@ def test_index_is_interactive(tmp_path, monkeypatch):
     assert "window.__INTERACTIVE__ = false;" in render_html(build_viewer_data([chunk("Article 1", unit_type="article")], 1, "x.pdf"))
 
 
-# Does setup/.env fill in missing variables without overriding set ones?
+# Does setup/.env load missing API keys without overriding set ones?
 def test_env_file_does_not_override(tmp_path, monkeypatch):
     env = tmp_path / ".env"
-    env.write_text('# comment\nVERIFY_A="from file"\nexport VERIFY_B=2\n', encoding="utf-8")
-    monkeypatch.setenv("VERIFY_A", "set")
-    monkeypatch.setenv("VERIFY_B", "")
-    monkeypatch.delenv("VERIFY_B")  # restored (removed again) after the test
+    env.write_text(
+        '# comment\nGATEWAY_KEY="from file"\nexport SUPABASE_API_KEY=from-file\n'
+        'DOCS_URL=https://ignored.example.test\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("GATEWAY_KEY", "set")
+    monkeypatch.delenv("SUPABASE_API_KEY", raising=False)
+    monkeypatch.delenv("DOCS_URL", raising=False)
 
-    assert verify_server.load_env_file(env) == ["VERIFY_B"]
-    assert (verify_server.os.environ["VERIFY_A"], verify_server.os.environ["VERIFY_B"]) == ("set", "2")
+    assert verify_server.load_env_file(env) == ["SUPABASE_API_KEY"]
+    assert verify_server.os.environ["GATEWAY_KEY"] == "set"
+    assert verify_server.os.environ["SUPABASE_API_KEY"] == "from-file"
+    assert "DOCS_URL" not in verify_server.os.environ
 
 
 # Is the page a pure viewer, without review, flag, note or export controls?

@@ -230,7 +230,6 @@ def test_second_nightly_refresh_skips_unchanged_document(pipeline, document_sync
 @pytest.mark.parametrize("argv, expected", [([], False), (["--force"], True)])
 @pytest.mark.parametrize("module", [sync, refresh])
 def test_cli_force(monkeypatch, document_sync, module, argv, expected):
-    monkeypatch.setenv("SUPABASE_URL", URL)
     monkeypatch.setenv("SUPABASE_API_KEY", "key")
     monkeypatch.setenv("GATEWAY_KEY", "key")
     update = Mock(return_value={})

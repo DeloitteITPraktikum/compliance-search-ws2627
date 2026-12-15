@@ -10,7 +10,17 @@ from urllib.parse import urlsplit
 
 import requests
 
-MAX_REQUESTS_PER_MINUTE = 60
+from compliance_search.backend_config import (
+    REST_MAX_ATTEMPTS,
+    REST_MAX_REQUESTS_PER_MINUTE,
+    REST_MIN_RETRY_DELAY_SECONDS,
+    REST_RATE_LIMIT_WAIT_BUFFER_SECONDS,
+    REST_RATE_LIMIT_WINDOW_SECONDS,
+    REST_REQUEST_TIMEOUT_SECONDS,
+    REST_RETRY_BACKOFF_BASE_SECONDS,
+)
+
+MAX_REQUESTS_PER_MINUTE = REST_MAX_REQUESTS_PER_MINUTE
 
 logger = logging.getLogger(__name__)
 requestTimes: dict[str, deque[float]] = {}
@@ -58,17 +68,18 @@ def send_api_request(
     jsonData: Mapping[str, Any] | list[Mapping[str, Any]] | list[str] | None = None,
     data: bytes | None = None,
     headers: dict[str, str] | None = None,
-    timeout: int = 60,
+    timeout: int = REST_REQUEST_TIMEOUT_SECONDS,
 ) -> requests.Response:
     """Send a request with per-host rate limiting and translate failures to RestApiError.
 
     The rate limiter permits at most ``MAX_REQUESTS_PER_MINUTE`` attempts per
-    URL host and port in a rolling 60-second window within this
+    URL host and port in the configured rolling window within this
     Python process. Its lock protects slot reservation only; it is released
     before sleeping or performing network I/O. HTTP 429 responses are retried
-    up to five times, honoring a numeric ``Retry-After`` value when supplied
-    and otherwise using exponential backoff. GET and HEAD also retry
-    transient connection errors and timeouts (at most five total attempts).
+    up to ``REST_MAX_ATTEMPTS`` total attempts, honoring a numeric
+    ``Retry-After`` value when supplied and otherwise using exponential
+    backoff. GET and HEAD also retry transient connection errors and timeouts
+    for at most ``REST_MAX_ATTEMPTS`` total attempts.
 
     Mapping-valued ``jsonData`` is copied to a regular dictionary before being
     passed to ``requests``; supported list values are passed through as-is.
@@ -99,19 +110,23 @@ def send_api_request(
         RestApiHTTPError: If the API returns another unsuccessful status.
     """
     host = urlsplit(url).netloc.casefold()
-    for attempt in range(5):
+    for attempt in range(REST_MAX_ATTEMPTS):
         while True:
             with requestLock:
                 now = time.monotonic()
                 times = requestTimes.setdefault(host, deque())
-                while times and now - times[0] >= 60:
+                while times and now - times[0] >= REST_RATE_LIMIT_WINDOW_SECONDS:
                     times.popleft()
 
                 if len(times) < MAX_REQUESTS_PER_MINUTE:
                     times.append(now)
                     break
 
-                waitSeconds = 60 - (now - times[0]) + 0.1
+                waitSeconds = (
+                    REST_RATE_LIMIT_WINDOW_SECONDS
+                    - (now - times[0])
+                    + REST_RATE_LIMIT_WAIT_BUFFER_SECONDS
+                )
 
             time.sleep(waitSeconds)
 
@@ -126,9 +141,13 @@ def send_api_request(
                 timeout=timeout,
             )
         except requests.Timeout as exc:
-            if method.upper() in {"GET", "HEAD"} and attempt < 4:
-                logger.warning("REST read timed out; retrying (attempt %d/5)", attempt + 1)
-                time.sleep(2 ** attempt)
+            if method.upper() in {"GET", "HEAD"} and attempt < REST_MAX_ATTEMPTS - 1:
+                logger.warning(
+                    "REST read timed out; retrying (attempt %d/%d)",
+                    attempt + 1,
+                    REST_MAX_ATTEMPTS,
+                )
+                time.sleep(REST_RETRY_BACKOFF_BASE_SECONDS ** attempt)
                 continue
             logger.error("REST API request timed out: method=%s timeout=%s", method, timeout)
             raise RestApiTimeoutError(
@@ -138,10 +157,14 @@ def send_api_request(
             if (
                 method.upper() in {"GET", "HEAD"}
                 and not isinstance(exc, requests.exceptions.SSLError)
-                and attempt < 4
+                and attempt < REST_MAX_ATTEMPTS - 1
             ):
-                logger.warning("REST read connection failed; retrying (attempt %d/5)", attempt + 1)
-                time.sleep(2 ** attempt)
+                logger.warning(
+                    "REST read connection failed; retrying (attempt %d/%d)",
+                    attempt + 1,
+                    REST_MAX_ATTEMPTS,
+                )
+                time.sleep(REST_RETRY_BACKOFF_BASE_SECONDS ** attempt)
                 continue
             logger.error("REST API is unreachable: method=%s", method)
             raise RestApiConnectionError("The REST API is unreachable.") from exc
@@ -167,16 +190,20 @@ def send_api_request(
 
         retryAfter = response.headers.get("Retry-After")
         try:
-            waitSeconds = float(retryAfter) if retryAfter else 2 ** attempt
+            waitSeconds = (
+                float(retryAfter)
+                if retryAfter
+                else REST_RETRY_BACKOFF_BASE_SECONDS ** attempt
+            )
         except (TypeError, ValueError):
-            waitSeconds = 2 ** attempt
-        time.sleep(max(waitSeconds, 0.1))
+            waitSeconds = REST_RETRY_BACKOFF_BASE_SECONDS ** attempt
+        time.sleep(max(waitSeconds, REST_MIN_RETRY_DELAY_SECONDS))
 
-    error = requests.HTTPError(
-        "API request limit persisted after five retries.",
-        response=response,
+    error = requests.HTTPError("API request limit persisted after retries.", response=response)
+    logger.warning(
+        "REST API rate limit persisted after %d attempts.",
+        REST_MAX_ATTEMPTS,
     )
-    logger.warning("REST API rate limit persisted after five retries.")
     raise RestApiRateLimitError(
         "Too many requests. Try again in a minute.",
         response=response,

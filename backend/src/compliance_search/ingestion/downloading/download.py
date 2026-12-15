@@ -16,7 +16,7 @@ commands can be run by hand to inspect their output:
 PDFs for inactive documents are removed from out/pdfs/. The folders are set in
 ingestion/local_output.py.
 
-Needs SUPABASE_URL and SUPABASE_API_KEY.
+Needs SUPABASE_API_KEY. The database URL is configured in backend_config.py.
 """
 import hashlib
 import json
@@ -28,15 +28,13 @@ from typing import Any
 
 import requests
 
+from compliance_search.backend_config import ACTIVE_DOCUMENT_STATUS, DOCUMENTS_TABLE
 from compliance_search.clients.clients_config import load_database_api_settings
 from compliance_search.clients.rest.database_api import create_database_session, download_pdf, load_all_rows
 from compliance_search.ingestion.local_output import METADATA_FOLDER, PDF_FOLDER
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.models.documents import DownloadedDocument
 from compliance_search.ingestion.run_report import record_failure
-
-DOCUMENTS_TABLE = "documents"
-
 
 def fetch_active_documents(
     session: requests.Session, supabaseUrl: str, failures: Counter[str] | None = None,
@@ -58,7 +56,12 @@ def fetch_active_documents(
 
 def load_active_documents(session: requests.Session, supabaseUrl: str) -> list[dict[str, Any]]:
     """Return all active document rows from Supabase."""
-    return load_all_rows(session, supabaseUrl, DOCUMENTS_TABLE, filters={"status": "eq.active"})
+    return load_all_rows(
+        session,
+        supabaseUrl,
+        DOCUMENTS_TABLE,
+        filters={"status": f"eq.{ACTIVE_DOCUMENT_STATUS}"},
+    )
 
 
 # Local command: save PDFs and metadata under out/.
@@ -124,7 +127,7 @@ def main() -> int:
     supabaseUrl = settings.supabaseUrl
     supabaseKey = settings.supabaseApiKey
     if not supabaseUrl or not supabaseKey:
-        print("SUPABASE_URL or SUPABASE_API_KEY is missing. Add both to setup/.env.")
+        print("SUPABASE_API_KEY is missing. Add it to setup/.env.")
         return 1
 
     session = create_database_session(supabaseKey)

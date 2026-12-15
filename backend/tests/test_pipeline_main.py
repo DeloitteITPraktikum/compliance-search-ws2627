@@ -279,7 +279,6 @@ def test_chunk_command_counts_failures_from_all_stages(pipeline, monkeypatch, ca
     parse = Mock(side_effect=[ValueError("Docling found no text"), ELEMENTS[:2], ELEMENTS])
     monkeypatch.setattr(parsing, "parse_pdf_bytes", parse)
     save.side_effect = RuntimeError("write failed")
-    monkeypatch.setenv("SUPABASE_URL", "https://example.test")
     monkeypatch.setenv("SUPABASE_API_KEY", "database-key")
 
     assert update.main([]) == 1

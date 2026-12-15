@@ -6,13 +6,16 @@ own skips the document sync and writes to the live Supabase chunks table.
 import argparse
 import hashlib
 import json
-import os
 import sys
 from collections import Counter
 from typing import Any
 
 import requests
 
+from compliance_search.clients.clients_config import (
+    load_database_api_settings,
+    load_document_api_settings,
+)
 from compliance_search.clients.openai.general_openai_api import create_openai_client
 from compliance_search.clients.rest.database_api import (
     create_database_session,
@@ -218,19 +221,18 @@ def update_chunks(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the in-memory chunk update from environment variables."""
+    """Run the in-memory chunk update using backend settings and environment credentials."""
     parser = argparse.ArgumentParser(description="Update document chunks.")
     parser.add_argument(
         "--force", action="store_true", help="Reprocess all active supported documents."
     )
     args = parser.parse_args(argv)
 
-    supabase_url = os.environ.get("SUPABASE_URL")
-    supabase_api_key = os.environ.get("SUPABASE_API_KEY")
-    gateway_key = os.environ.get("GATEWAY_KEY")
-    if not supabase_url:
-        print("SUPABASE_URL is missing. Add it to setup/.env.")
-        return 1
+    database_settings = load_database_api_settings()
+    document_settings = load_document_api_settings()
+    supabase_url = database_settings.supabaseUrl
+    supabase_api_key = database_settings.supabaseApiKey
+    gateway_key = document_settings.gatewayKey
     if not supabase_api_key:
         print("SUPABASE_API_KEY is missing. Add it to setup/.env.")
         return 1
