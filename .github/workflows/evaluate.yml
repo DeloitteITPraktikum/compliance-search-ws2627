@@ -1,4 +1,4 @@
-name: evaluate
+name: Evaluate compliance search
 
 # Grades your app on the sample questions with the team key CI_GATEWAY_KEY.
 # Start it by hand: Actions tab, "evaluate", "Run workflow", then pick main or
