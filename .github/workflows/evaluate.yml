@@ -12,30 +12,51 @@ jobs:
   evaluate:
     runs-on: ubuntu-latest
     env:
+      # KEY wird vom Grader für Gateway und Dokumentzugriff verwendet.
       KEY: ${{ secrets.CI_GATEWAY_KEY }}
+      # Die App verwendet GATEWAY_KEY und SUPABASE_API_KEY für Antworten und Datenbankzugriff.
+      GATEWAY_KEY: ${{ secrets.CI_GATEWAY_KEY }}
+      SUPABASE_API_KEY: ${{ secrets.SUPABASE_API_KEY }}
+      SUPABASE_URL: https://lnzvigpjsxzxdlndesdb.supabase.co
       DOCS_URL: https://tud-docs.pgoell.com
       GATEWAY_URL: https://tud-llm.pgoell.com/v1
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
 
-      # TODO: install and start your app in the background on port 8000, e.g.
-      #   uv sync
-      #   uv run uvicorn app.main:app --port 8000 &
+      # Abhängigkeiten installieren und die FastAPI-App als Hintergrundprozess starten.
       - name: Start the app
-        run: 'echo "TODO: start your app here" && exit 1'
+        run: |
+          set -euo pipefail
+          # Fehlende Team-Secrets früh melden, statt erst einen unklaren Runtime-Fehler zu erhalten.
+          if [[ -z "${GATEWAY_KEY:-}" ]]; then
+            echo "::error::CI_GATEWAY_KEY is not configured"
+            exit 1
+          fi
+          if [[ -z "${SUPABASE_API_KEY:-}" ]]; then
+            echo "::error::SUPABASE_API_KEY is not configured"
+            exit 1
+          fi
 
+          uv sync --project backend
+          uv run --project backend uvicorn compliance_search.api.app:app --host 127.0.0.1 --port 8000 > app.log 2>&1 &
+          echo $! > app.pid
+
+      # Höchstens zwei Minuten warten, bis die lokale App erreichbar ist.
       - name: Wait for the app
         run: |
+          set -euo pipefail
           for i in $(seq 60); do
             curl -s -o /dev/null http://localhost:8000 && exit 0
             sleep 2
           done
           echo "app did not answer on port 8000 within 2 minutes" && exit 1
 
+      # Die lokale App gegen die 20 Beispielfragen bewerten und einen Report erzeugen.
       - name: Grade the sample questions
-        run: uv run --python 3.12 evals/student_kit/grade.py --url http://localhost:8000 --judge-model gpt-6-luna --out report.json
+        run: uv run --project backend --python 3.12 evals/student_kit/grade.py --url http://localhost:8000 --judge-model gpt-6-luna --out report.json
 
+      # Report auch bei Fehlern als Artifact speichern.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
