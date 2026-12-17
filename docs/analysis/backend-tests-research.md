@@ -18,7 +18,7 @@ Diese Recherche prüft, was die offizielle pytest- und Python-Dokumentation zu f
 
 **Empfehlung:** pytest findet nur Dateien, die `test_*.py` oder `*_test.py` heißen, und darin nur Funktionen, die mit `test` beginnen. Laut Python-Styleguide PEP 8 werden Funktionen in Kleinbuchstaben mit Unterstrich zwischen den Wörtern geschrieben (snake_case). Der Name einer Testfunktion soll klar zeigen, was getestet wird.
 
-**Bei uns:** Testdateien und Testfunktionen folgen der pytest-Konvention. Bei Hilfsfunktionen sind die Stile gemischt (camelCase und snake_case). Die Anleitung legt deshalb snake_case fest.
+**Bei uns:** Testdateien und Testfunktionen folgen der pytest-Konvention. Alle Funktionen in `src/` und `tests/` sind inzwischen in snake_case benannt. Die Anleitung hält snake_case fest, damit es so bleibt.
 
 **Quellen:**
 - pytest-Doku, „Good Integration Practices“ (Test-Discovery): https://docs.pytest.org/goodpractices.html
@@ -29,7 +29,7 @@ Diese Recherche prüft, was die offizielle pytest- und Python-Dokumentation zu f
 
 **Empfehlung:** Fixtures sind die Schritte und Daten, die einen Test vorbereiten. Fixtures, die mehrere Testdateien brauchen, gehören in eine `conftest.py`. pytest findet sie dort automatisch, ohne Import. Fixtures, die nur eine Datei braucht, bleiben in dieser Datei.
 
-**Bei uns:** Fixtures werden kaum genutzt (2 von 16 Dateien), eine `conftest.py` gibt es nicht. Die Anleitung empfiehlt Fixtures und eine `conftest.py` für geteilte Fixtures.
+**Bei uns:** Fixtures werden noch selten genutzt (6 von 22 Dateien), eine `conftest.py` gibt es nicht. Die Anleitung empfiehlt Fixtures und eine `conftest.py` für geteilte Fixtures.
 
 **Quellen:**
 - pytest-Doku, „About fixtures“: https://docs.pytest.org/fixture.html
