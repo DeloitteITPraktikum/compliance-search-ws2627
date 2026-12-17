@@ -76,7 +76,7 @@ def load_auth_settings() -> AuthSettings:
         raise RuntimeError("JWT_SECRET is missing! Set it in setup/.env.")
     return AuthSettings(
         jwtSecret=secret,
-        tokenExpireMinutes=int(os.getenv("JWT_EXPIRE_MINUTES", DEFAULT_TOKEN_EXPIRE_MINUTES)),
+        tokenExpireMinutes=int(os.getenv("JWT_EXPIRE_MINUTES", backend_config.DEFAULT_TOKEN_EXPIRE_MINUTES)),
         adminUsername=os.getenv("ADMIN_USERNAME") or None,
         adminPassword=os.getenv("ADMIN_PASSWORD") or None,
     )
