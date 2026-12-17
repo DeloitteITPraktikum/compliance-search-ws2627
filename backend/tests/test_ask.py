@@ -171,3 +171,16 @@ def test_invalid_model_output_fails_without_a_second_generation(gateway, auth_he
     assert response.status_code == 500
     assert response.json() == {"detail": "Internal server error"}
     chat.assert_called_once()
+
+
+def test_ask_requests_the_answer_json_schema(client, gateway):
+    chat = gateway.chat.completions.create
+    chat.return_value.choices[0].message.content = json.dumps({
+        "answer": "Testing at least every three years [1].",
+        "sources": [{"passage": 1, "quote": "at least every 3 years"}],
+    })
+    client.post("/ask", json={"question": "How often must TLPT run?"})
+
+    response_format = chat.call_args.kwargs["response_format"]
+    assert response_format["type"] == "json_schema"
+    assert response_format["json_schema"]["strict"] is True
