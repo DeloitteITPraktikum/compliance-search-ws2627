@@ -22,7 +22,10 @@ build-backend = "uv_build"
 dev = [
     "httpx2>=2.16.0",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not llm'"
+markers = ["llm: calls the real LLM through the gateway and costs money; run with -m llm"]
