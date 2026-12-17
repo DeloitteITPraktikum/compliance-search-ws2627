@@ -16,7 +16,7 @@ from compliance_search.query.answer.prompt_check import TLPT_CHUNK
 from compliance_search.query.retrieval import vector_search
 from compliance_search.query.retrieval.prompt_builder import REFUSAL_DE, REFUSAL_EN
 
-CITATION_FIELDS = {"document_id", "version", "article", "page_start", "page_end", "quote"}
+CITATION_FIELDS = {"document_id", "version", "article", "page", "page_start", "page_end", "quote"}
 RETRIEVED_FIELDS = {"document_id", "article"}
 
 
@@ -99,6 +99,7 @@ def test_ask_returns_the_passage_page_range(client, gateway, page_start):
     assert body["answer"] == "Testing at least every three years [1]."
     citation, = body["citations"]
     assert citation["quote"] == "at least every 3 years"
+    assert citation["page"] == page_start
     assert (citation["page_start"], citation["page_end"]) == (page_start, 46)
     assert body["retrieved"] == [{"document_id": TLPT_CHUNK.document_id, "article": "Article 26"}]
     assert set(citation) == CITATION_FIELDS

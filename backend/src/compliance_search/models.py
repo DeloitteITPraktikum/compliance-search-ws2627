@@ -9,7 +9,7 @@
 """
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, computed_field
 
 # rules that question must be string, >1 char and removes whitespaces
 # Question is a constrained field type based on the primitive str
@@ -81,6 +81,12 @@ class Citation(BaseModel):
     page_start: int
     page_end: int
     quote: str
+
+    @computed_field
+    @property
+    def page(self) -> int:
+        """Handbook PDF jump target. The passage can span more than one page."""
+        return self.page_start
 
 
 class RetrievedPassage(BaseModel):
