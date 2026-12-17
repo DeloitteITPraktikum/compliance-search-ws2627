@@ -4,6 +4,7 @@ import openai
 import pytest
 from openai import OpenAI
 
+from compliance_search import backend_config
 from compliance_search.clients.openai.embedding_api import create_embedding
 from compliance_search.clients.openai.general_openai_api import (
     OpenAITimeoutError,
@@ -18,20 +19,20 @@ def test_create_openai_client_uses_gateway_defaults(monkeypatch):
 
     client = create_openai_client(timeout=12, maxRetries=3)
     try:
-        assert str(client.base_url) == "https://gateway.example.test/v1/"
+        assert str(client.base_url) == f"{backend_config.DEFAULT_GATEWAY_URL}/"
         assert client.timeout == 12
         assert client.max_retries == 3
     finally:
         client.close()
 
 
-def test_create_openai_client_uses_shared_timeout_default(monkeypatch):
+def test_create_openai_client_ignores_environment_timeout(monkeypatch):
     monkeypatch.setenv("GATEWAY_KEY", "test-key")
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "45")
 
     client = create_openai_client()
     try:
-        assert client.timeout == 45
+        assert client.timeout == backend_config.DEFAULT_LLM_TIMEOUT_SECONDS
     finally:
         client.close()
 

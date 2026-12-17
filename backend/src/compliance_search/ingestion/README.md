@@ -21,10 +21,11 @@ For each step, the nightly job calls the first function in the module. The local
 ## Before you start
 
 - Run every command from the repository root.
+- The shared defaults for services, parsing, chunking, storage, and retrieval are in [backend_config.py](../backend_config.py). The backend reads API credentials from `setup/.env`; change the defaults in this file for other settings.
 - Put the keys in `setup/.env`:
   - `SUPABASE_API_KEY`: database and PDF storage
   - `GATEWAY_KEY`: document API and embeddings
-  - `SUPABASE_URL`: the project's database. Most steps fall back to the project's default URL; `sync/update_chunks.py` needs it set.
+  - The database endpoint is `DEFAULT_DATABASE_API_URL` in [backend_config.py](../backend_config.py).
 
 ## Refresh the search data
 

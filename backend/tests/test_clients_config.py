@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from compliance_search import backend_config
 from compliance_search.clients.openai.embedding_api import create_embedding, create_embeddings
 from compliance_search.clients.clients_config import (
     DEFAULT_EMBEDDING_BATCH_SIZE,
@@ -9,6 +10,11 @@ from compliance_search.clients.clients_config import (
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_DATABASE_API_URL,
     DEFAULT_DOCUMENT_API_URL,
+    DEFAULT_GATEWAY_URL,
+    DEFAULT_LLM_MODEL,
+    DEFAULT_LLM_REASONING_EFFORT,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_TIMEOUT_SECONDS,
     load_database_api_settings,
     load_document_api_settings,
     load_embedding_settings,
@@ -27,11 +33,11 @@ def test_load_document_api_settings_uses_default_url_and_reads_key(monkeypatch):
     assert "gateway-secret" not in repr(settings)
 
 
-def test_load_document_api_settings_reads_url_override(monkeypatch):
+def test_load_document_api_settings_ignores_url_environment(monkeypatch):
     monkeypatch.setenv("DOCS_URL", "https://documents.example.test")
     settings = load_document_api_settings()
 
-    assert settings.docsUrl == "https://documents.example.test"
+    assert settings.docsUrl == DEFAULT_DOCUMENT_API_URL
 
 
 def test_load_database_api_settings_uses_default_url_and_reads_key(monkeypatch):
@@ -45,13 +51,13 @@ def test_load_database_api_settings_uses_default_url_and_reads_key(monkeypatch):
     assert "database-secret" not in repr(settings)
 
 
-def test_load_database_api_settings_reads_url_override(monkeypatch):
+def test_load_database_api_settings_ignores_url_environment(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://database.example.test")
     monkeypatch.delenv("SUPABASE_API_KEY", raising=False)
 
     settings = load_database_api_settings()
 
-    assert settings.supabaseUrl == "https://database.example.test"
+    assert settings.supabaseUrl == DEFAULT_DATABASE_API_URL
     assert settings.supabaseApiKey is None
 
 
@@ -65,7 +71,7 @@ def test_load_database_api_settings_uses_default_url_without_api_key(monkeypatch
     assert settings.supabaseApiKey is None
 
 
-def test_load_llm_settings_reads_environment(monkeypatch):
+def test_load_llm_settings_uses_backend_defaults_and_environment_key(monkeypatch):
     monkeypatch.setenv("GATEWAY_KEY", "test-key")
     monkeypatch.setenv("GATEWAY_URL", "https://gateway.example.test/v1")
     monkeypatch.setenv("LLM_MODEL", "custom-chat-model")
@@ -76,11 +82,11 @@ def test_load_llm_settings_reads_environment(monkeypatch):
     settings = load_llm_settings()
 
     assert settings.apiKey == "test-key"
-    assert settings.baseUrl == "https://gateway.example.test/v1"
-    assert settings.model == "custom-chat-model"
-    assert settings.reasoningEffort == "medium"
-    assert settings.timeoutSeconds == 30
-    assert settings.maxRetries == 4
+    assert settings.baseUrl == DEFAULT_GATEWAY_URL
+    assert settings.model == DEFAULT_LLM_MODEL
+    assert settings.reasoningEffort == DEFAULT_LLM_REASONING_EFFORT
+    assert settings.timeoutSeconds == DEFAULT_TIMEOUT_SECONDS
+    assert settings.maxRetries == DEFAULT_MAX_RETRIES
     assert "test-key" not in repr(settings)
 
 
@@ -97,27 +103,32 @@ def test_load_embedding_settings_uses_defaults(monkeypatch):
 
 
 @pytest.mark.parametrize("size", ["0", "-1"])
-def test_embedding_batch_size_must_be_positive(monkeypatch, size):
+def test_embedding_batch_size_ignores_environment(monkeypatch, size):
     monkeypatch.setenv("EMBEDDING_BATCH_SIZE", size)
-    with pytest.raises(ValueError, match="EMBEDDING_BATCH_SIZE"):
+    assert load_embedding_settings().batchSize == DEFAULT_EMBEDDING_BATCH_SIZE
+
+
+def test_embedding_batch_size_config_must_be_positive(monkeypatch):
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_BATCH_SIZE", 0)
+    with pytest.raises(ValueError, match="DEFAULT_EMBEDDING_BATCH_SIZE"):
         load_embedding_settings()
 
 
-def test_load_embedding_settings_reads_environment(monkeypatch):
+def test_load_embedding_settings_ignores_environment(monkeypatch):
     monkeypatch.setenv("EMBEDDING_MODEL", "custom-embedding-model")
     monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "50")
     monkeypatch.setenv("EMBEDDING_DIMENSIONS", "768")
 
     settings = load_embedding_settings()
 
-    assert settings.model == "custom-embedding-model"
-    assert settings.batchSize == 50
-    assert settings.dimensions == 768
+    assert settings.model == DEFAULT_EMBEDDING_MODEL
+    assert settings.batchSize == DEFAULT_EMBEDDING_BATCH_SIZE
+    assert settings.dimensions == DEFAULT_EMBEDDING_DIMENSIONS
 
 
 def test_single_embedding_matches_one_item_batch(monkeypatch):
-    monkeypatch.setenv("EMBEDDING_MODEL", "test-model")
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_MODEL", "test-model")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 2)
     client = Mock()
     client.embeddings.create.return_value = Mock(data=[Mock(index=0, embedding=[1.0, 2.0])])
 
@@ -136,7 +147,7 @@ def test_single_embedding_rejects_invalid_input_before_request(text, error):
 
 @pytest.mark.parametrize("embed, texts", [(create_embedding, "one"), (create_embeddings, ["one"])])
 def test_embedding_rejects_wrong_vector_size(monkeypatch, embed, texts):
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 2)
     client = Mock()
     client.embeddings.create.return_value = Mock(data=[Mock(index=0, embedding=[1.0])])
     with pytest.raises(RuntimeError, match="Expected 2 embedding dimensions"):
@@ -146,9 +157,9 @@ def test_embedding_rejects_wrong_vector_size(monkeypatch, embed, texts):
 def test_create_embeddings_uses_configured_model_dimensions_and_batch_size(
     monkeypatch,
 ):
-    monkeypatch.setenv("EMBEDDING_MODEL", "custom-embedding-model")
-    monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "1")
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "3")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_MODEL", "custom-embedding-model")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_BATCH_SIZE", 1)
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 3)
     client = Mock()
     client.embeddings.create.side_effect = [
         Mock(data=[Mock(index=0, embedding=[1.0, 2.0, 3.0])]),
@@ -167,7 +178,7 @@ def test_create_embeddings_uses_configured_model_dimensions_and_batch_size(
 
 
 def test_create_embeddings_restores_input_order_from_response_indexes(monkeypatch):
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 2)
     client = Mock()
     client.embeddings.create.return_value = Mock(
         data=[
@@ -190,7 +201,7 @@ def test_create_embeddings_restores_input_order_from_response_indexes(monkeypatc
     ],
 )
 def test_create_embeddings_rejects_invalid_response_indexes(monkeypatch, indexes):
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 1)
     client = Mock()
     client.embeddings.create.return_value = Mock(
         data=[
@@ -219,24 +230,24 @@ def test_load_openai_client_settings_applies_overrides(monkeypatch):
     assert settings.maxRetries == 3
 
 
-def test_load_openai_client_settings_reads_llm_retry_setting(monkeypatch):
+def test_load_openai_client_settings_ignores_environment_retry_setting(monkeypatch):
     monkeypatch.setenv("GATEWAY_KEY", "test-key")
     monkeypatch.setenv("LLM_MAX_RETRIES", "5")
 
     settings = load_openai_client_settings()
 
-    assert settings.maxRetries == 5
+    assert settings.maxRetries == DEFAULT_MAX_RETRIES
 
 
-def test_load_llm_settings_rejects_invalid_shared_timeout_and_retries(monkeypatch):
+def test_load_llm_settings_rejects_invalid_backend_timeout_and_retries(monkeypatch):
     monkeypatch.setenv("GATEWAY_KEY", "test-key")
-    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "0")
+    monkeypatch.setattr(backend_config, "DEFAULT_LLM_TIMEOUT_SECONDS", 0)
 
     with pytest.raises(ValueError, match="timeout"):
         load_llm_settings()
 
-    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "60")
-    monkeypatch.setenv("LLM_MAX_RETRIES", "-1")
+    monkeypatch.setattr(backend_config, "DEFAULT_LLM_TIMEOUT_SECONDS", 60)
+    monkeypatch.setattr(backend_config, "DEFAULT_LLM_MAX_RETRIES", -1)
 
     with pytest.raises(ValueError, match="maxRetries"):
         load_llm_settings()

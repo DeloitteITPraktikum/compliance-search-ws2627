@@ -7,8 +7,9 @@ und liest den Suchindex in Supabase.
 ## Lokal starten
 
 Wechsle ins Verzeichnis `backend`. Verwende eine lokale Umgebungsdatei mit
-`GATEWAY_KEY`, `SUPABASE_API_KEY` und bei Bedarf `SUPABASE_URL`.
-Die [Vorlage](../../../../../setup/.env.example) enthält die verfügbaren Einstellungen.
+`GATEWAY_KEY` und `SUPABASE_API_KEY`. Service-URLs und weitere Backend-Defaults
+stehen in [backend_config.py](../../backend_config.py).
+Die [Vorlage](../../../../../setup/.env.example) enthält auch Einstellungen für Setup und Grader.
 Wenn die Schlüssel in `backend/.env` liegen, ersetze `../setup/.env` durch `.env`.
 
 ```sh

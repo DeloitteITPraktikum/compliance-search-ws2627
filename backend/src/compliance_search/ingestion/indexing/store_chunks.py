@@ -4,7 +4,6 @@ The nightly sync supplies chunks in memory. The local command reads
 out/chunks/ and writes to the same live table. See ingestion/README.md.
 """
 import json
-import os
 import sys
 from collections import Counter
 from collections.abc import Iterable
@@ -13,6 +12,11 @@ from typing import Any
 
 import requests
 
+from compliance_search.backend_config import (
+    ACTIVE_DOCUMENT_STATUS,
+    CHUNKS_TABLE,
+    DOCUMENTS_TABLE,
+)
 from compliance_search.clients.clients_config import load_database_api_settings
 from compliance_search.clients.openai.embedding_api import create_embeddings
 from compliance_search.clients.openai.general_openai_api import create_openai_client
@@ -26,9 +30,7 @@ from compliance_search.clients.rest.database_api import (
 from compliance_search.ingestion.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
 from compliance_search.models import Chunk
 
-CHUNKS_TABLE = os.environ.get("chunks_test", "chunks")
-DOCUMENTS_TABLE = "documents"
-ACTIVE = "active"
+ACTIVE = ACTIVE_DOCUMENT_STATUS
 StoredChunks = dict[str, dict[str, Any]]
 METADATA_FIELDS = tuple(
     name for name in Chunk.model_fields
@@ -247,7 +249,7 @@ def main() -> int:
     supabase_url = settings.supabaseUrl
     supabase_key = settings.supabaseApiKey
     if not supabase_url or not supabase_key:
-        print("SUPABASE_URL or SUPABASE_API_KEY is missing. Add both to setup/.env.")
+        print("SUPABASE_API_KEY is missing. Add it to setup/.env.")
         return 1
 
     chunks = read_chunks()

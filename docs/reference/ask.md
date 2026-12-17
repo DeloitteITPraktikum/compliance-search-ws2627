@@ -2,7 +2,7 @@
 
 The grader and the [RegLens frontend](../../frontend/README.md) both call [the handbook interface](../../handbook/01-task.md#the-interface-we-test). The response includes the full PDF page range alongside `page`.
 
-The API and [terminal](../../backend/src/compliance_search/query/answer/README.md) use the same [answer pipeline](../../backend/src/compliance_search/query/answer/answer_pipeline.py). Each valid question uses the gateway and reads Supabase. Set `GATEWAY_KEY` and `SUPABASE_API_KEY` using [the environment template](../../setup/.env.example). Set `SUPABASE_URL` to override the team project. The database needs the [current migrations](document-synchronization.md#deployment) and indexed passages.
+The API and [terminal](../../backend/src/compliance_search/query/answer/README.md) use the same [answer pipeline](../../backend/src/compliance_search/query/answer/answer_pipeline.py). Each valid question uses the gateway and reads Supabase. Set `GATEWAY_KEY` and `SUPABASE_API_KEY` using [the environment template](../../setup/.env.example). Backend service URLs and other defaults are configured in [backend_config.py](../../backend/src/compliance_search/backend_config.py); only API credentials are read from the environment. The database needs the [current migrations](document-synchronization.md#deployment) and indexed passages.
 
 ## Start the app
 
