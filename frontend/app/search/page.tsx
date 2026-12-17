@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { FileIcon, topics } from "../sources";
 import { SourcePanel, type Citation } from "./source-panel";
 import "./search.css";
@@ -10,6 +10,32 @@ import "./search.css";
 type Reply = { answer: string; citations: Citation[] };
 type Turn = { question: string; reply: Reply };
 type Selection = { reply: Reply; index: number };
+type LoginResponse = { access_token: string };
+
+const SESSION_TOKEN_KEY = "reglens-access-token";
+const SESSION_TOKEN_CHANGE_EVENT = "reglens-session-token-change";
+
+function subscribeToSessionToken(onChange: () => void) {
+  window.addEventListener(SESSION_TOKEN_CHANGE_EVENT, onChange);
+  return () => window.removeEventListener(SESSION_TOKEN_CHANGE_EVENT, onChange);
+}
+
+function getSessionToken() {
+  return window.sessionStorage.getItem(SESSION_TOKEN_KEY);
+}
+
+function getServerSessionToken() {
+  return undefined;
+}
+
+function updateSessionToken(token: string | null) {
+  if (token) {
+    window.sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+  } else {
+    window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
+  }
+  window.dispatchEvent(new Event(SESSION_TOKEN_CHANGE_EVENT));
+}
 
 export default function Tool() {
   return (
@@ -34,6 +60,16 @@ function Search() {
 
 function Workspace({ german, initial }: { german: boolean; initial: string }) {
   const t = (en: string, de: string) => (german ? de : en);
+  const accessToken = useSyncExternalStore(
+    subscribeToSessionToken,
+    getSessionToken,
+    getServerSessionToken,
+  );
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginPending, setLoginPending] = useState(false);
+  const [loginError, setLoginError] = useState("");
   const [draft, setDraft] = useState(initial);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState("");
@@ -46,7 +82,8 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
   const empty = turns.length === 0 && !pending;
 
   useEffect(() => {
-    const field = input.current!;
+    const field = input.current;
+    if (!field) return;
     const fit = () => {
       field.style.height = "auto";
       field.style.height = field.scrollHeight + "px";
@@ -54,7 +91,7 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
-  }, [draft, empty, compact, selection]);
+  }, [accessToken, draft, empty, compact, selection]);
 
   useEffect(() => {
     if (pending) thread.current?.lastElementChild?.scrollIntoView({ block: "start" });
@@ -73,10 +110,55 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
     input.current?.focus();
   }
 
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loginPending) return;
+    setLoginPending(true);
+    setLoginError("");
+    try {
+      const response = await fetch("/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (response.status === 401) {
+        setLoginError(t("Incorrect username or password.", "Benutzername oder Passwort ist falsch."));
+        return;
+      }
+      if (!response.ok) throw new Error("Login request failed.");
+      const result: LoginResponse = await response.json();
+      if (typeof result.access_token !== "string" || !result.access_token) {
+        throw new Error("Login response did not contain an access token.");
+      }
+      updateSessionToken(result.access_token);
+      setPassword("");
+    } catch {
+      setLoginError(
+        t(
+          "Login failed. Check that the backend is available and try again.",
+          "Anmeldung fehlgeschlagen. Prüfe, ob das Backend erreichbar ist, und versuche es erneut.",
+        ),
+      );
+    } finally {
+      setLoginPending(false);
+    }
+  }
+
+  function logout() {
+    request.current?.abort();
+    request.current = null;
+    updateSessionToken(null);
+    setTurns([]);
+    setPending("");
+    setSelection(null);
+    setError("");
+    setLoginError("");
+  }
+
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = draft.trim();
-    if (!question || request.current) return;
+    if (!accessToken || !question || request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setError("");
@@ -85,10 +167,19 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
     try {
       const response = await fetch("/ask", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
         body: JSON.stringify({ question }),
         signal: controller.signal,
       });
+      if (response.status === 401) {
+        updateSessionToken(null);
+        setDraft(question);
+        setLoginError(t("Your session expired. Please sign in again.", "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an."));
+        return;
+      }
       if (!response.ok) throw new Error();
       const reply: Reply = await response.json();
       if (typeof reply.answer !== "string" || !Array.isArray(reply.citations)) throw new Error();
@@ -119,6 +210,96 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
   const placeholder = empty
     ? t("Ask a question or enter a reference", "Frage oder Fundstelle eingeben")
     : t("Ask another question", "Weitere Frage stellen");
+
+  if (accessToken === undefined) {
+    return (
+      <div id="study" lang={german ? "de" : "en"} data-space="auth">
+        <main id="research">
+          <p className="auth-loading">{t("Loading…", "Wird geladen …")}</p>
+        </main>
+      </div>
+    );
+  }
+
+  if (!accessToken) {
+    return (
+      <div id="study" lang={german ? "de" : "en"} data-space="auth">
+        <main id="research">
+          <section className="auth-card" aria-labelledby="auth-title">
+            <Link href="/" className="auth-brand">RegLens</Link>
+            <h1 id="auth-title">{t("Sign in to ask", "Anmelden, um Fragen zu stellen")}</h1>
+            <p>
+              {t(
+                "Use your Compliance Search account to continue.",
+                "Melde dich mit deinem Compliance-Search-Konto an, um fortzufahren.",
+              )}
+            </p>
+            <form onSubmit={login}>
+              <label htmlFor="auth-username">{t("Username", "Benutzername")}</label>
+              <input
+                id="auth-username"
+                name="username"
+                autoComplete="username"
+                required
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+              <label htmlFor="auth-password">{t("Password", "Passwort")}</label>
+              <div className="auth-password-field">
+                <input
+                  id="auth-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                <button
+                  className="auth-password-toggle"
+                  type="button"
+                  aria-label={showPassword ? t("Hide password", "Passwort ausblenden") : t("Show password", "Passwort anzeigen")}
+                  aria-controls="auth-password"
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="19"
+                    height="19"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    {showPassword ? (
+                      <>
+                        <path d="M3 3l18 18" />
+                        <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                        <path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c5.2 0 8.6 5.4 9 6-.3.5-1.6 2.5-4 3.8" />
+                        <path d="M6.2 6.2C3.9 7.6 2.4 10 2 11c.4.6 3.8 6 10 6 1 0 2-.2 2.8-.5" />
+                      </>
+                    ) : (
+                      <>
+                        <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" />
+                        <circle cx="12" cy="12" r="2.5" />
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </div>
+              {loginError && <p className="auth-error" role="alert">{loginError}</p>}
+              <button type="submit" disabled={loginPending}>
+                {loginPending ? t("Signing in…", "Anmeldung läuft …") : t("Sign in", "Anmelden")}
+              </button>
+            </form>
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -185,6 +366,9 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
           </aside>
         </div>
         <main id="research">
+          <button id="logout" type="button" onClick={logout}>
+            {t("Sign out", "Abmelden")}
+          </button>
           <h1 className="visually-hidden">RegLens</h1>
           <div id="chat-bar">
             <Link href="/" id="open-side" aria-label={home}>

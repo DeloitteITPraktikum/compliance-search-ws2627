@@ -1,12 +1,13 @@
 import type { NextConfig } from "next";
+import { BACKEND_URL } from "./frontend_config";
 
 const nextConfig: NextConfig = {
   redirects() {
     return [{ source: "/tool", destination: "/search", permanent: true }];
   },
   async rewrites() {
-    const backend = (process.env.BACKEND_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
-    return ["/ask", "/documents/:id", "/documents/:id/file"].map((source) => ({
+    const backend = BACKEND_URL.replace(/\/$/, "");
+    return ["/ask", "/auth/:path*", "/documents/:id", "/documents/:id/file"].map((source) => ({
       source,
       destination: backend + source,
     }));
