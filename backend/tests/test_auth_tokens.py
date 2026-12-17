@@ -3,6 +3,7 @@ import jwt
 import pytest
 
 from compliance_search.auth.tokens import ALGORITHM, create_access_token, decode_access_token
+from compliance_search.clients.clients_config import load_auth_settings
 
 SECRET = "test-secret-with-at-least-32-bytes!!"
 
@@ -15,6 +16,12 @@ def jwt_secret(monkeypatch):
 
 def test_token_returns_its_username():
     assert decode_access_token(create_access_token("anna")) == "anna"
+
+
+def test_token_expiration_defaults_to_480_minutes(monkeypatch):
+    monkeypatch.delenv("JWT_EXPIRE_MINUTES")
+
+    assert load_auth_settings().tokenExpireMinutes == 480
 
 
 def test_expired_token_is_rejected(monkeypatch):
