@@ -2,6 +2,8 @@
 
 - AskRequest, Citation, RetrievedPassage, AskResponse: request and response of
   POST /ask. Citations use the passage's inclusive PDF page range.
+- LoginRequest, TokenResponse, UserPublic and the user request models: login and
+  user management (see auth/). None of them carries a password hash.
 - Chunk: one citable unit as stored in the Supabase table ``chunks``. The
   ingestion pipeline writes it, the query side reads it.
 """
@@ -16,6 +18,58 @@ Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)
 
 class AskRequest(BaseModel):
     question: Question
+
+
+# Usernames are stored lowercase, so "Anna" and "anna" are the same account.
+Username = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, min_length=3, max_length=64,
+        pattern=r"^[a-zA-Z0-9._-]+$",
+    ),
+]
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Password = Annotated[str, StringConstraints(min_length=8, max_length=256)]
+UserRole = Literal["user", "admin"]
+
+
+class LoginRequest(BaseModel):
+    username: Username
+    password: str
+
+
+class UserPublic(BaseModel):
+    """A user as the API shows it. The password hash is never part of it."""
+
+    username: str
+    display_name: str
+    role: UserRole
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    user: UserPublic
+
+
+class CreateUserRequest(BaseModel):
+    username: Username
+    display_name: DisplayName
+    password: Password
+    role: UserRole = "user"
+
+
+class UpdateUserRequest(BaseModel):
+    """Admin change. Only the fields that are sent change; a password sent here is a reset."""
+
+    display_name: DisplayName | None = None
+    role: UserRole | None = None
+    password: Password | None = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: Password
 
 
 class Citation(BaseModel):

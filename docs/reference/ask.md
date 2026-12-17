@@ -16,10 +16,24 @@ uv run --env-file ../setup/.env uvicorn compliance_search.api.app:app --port 800
 The app listens on `http://localhost:8000`. Use `--env-file .env` instead if the credentials are in `backend/.env`. Omit the flag if they are already exported.
 FastAPI serves interactive docs at `http://localhost:8000/docs`.
 
+## Login
+
+`POST /ask` needs a logged-in user of any role. Get a token from `POST /auth/login` with a username and password, then send it as a Bearer token:
+
+```sh
+TOKEN=$(curl -s -X POST http://localhost:8000/auth/login -H 'content-type: application/json' \
+  -d '{"username": "anna", "password": "..."}' | python -c 'import sys, json; print(json.load(sys.stdin)["access_token"])')
+```
+
+The token is valid for `JWT_EXPIRE_MINUTES` (default 480). Missing, invalid or expired tokens get `401`. Set `JWT_SECRET` in [the environment template](../../setup/.env.example); without it the app refuses to issue tokens.
+
+The first admin comes from `ADMIN_USERNAME` and `ADMIN_PASSWORD` at startup, only while no admin exists. Admins create and manage other users with `POST /users`, `GET /users`, `PATCH /users/{username}` and `DELETE /users/{username}`. Each user changes their own password with `POST /auth/change-password`. Passwords are stored only as Argon2 hashes in the `users` table ([migration](../../db/migrations/20261214120000_create_users.sql)).
+
 ## Request
 
 ```sh
 curl -X POST http://localhost:8000/ask -H 'content-type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"question": "How often must a financial entity run threat-led penetration tests?"}'
 ```
 
@@ -73,6 +87,7 @@ Errors use FastAPI's default format: a JSON object with a `detail` field.
 
 | Status | When | Body |
 |---|---|---|
+| `401` | No Bearer token, or the token is invalid, expired, or belongs to a deleted user | `{"detail": "Not authenticated."}` |
 | `422` | `question` is missing, empty, only whitespace or not a string, or the body is not valid JSON | `{"detail": [{"type": "missing", "loc": ["body", "question"], "msg": "Field required", ...}]}` |
 | `500` | An unexpected error inside the app. The details go to the server log | `{"detail": "Internal server error"}` |
 
