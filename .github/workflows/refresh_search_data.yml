@@ -1,5 +1,5 @@
 # The workflow name is displayed in the GitHub Actions overview.
-name: Refresh search data (documents and chunks in Supabase)
+name: Refresh search data 
 
 # Define the events that may start this workflow.
 on:

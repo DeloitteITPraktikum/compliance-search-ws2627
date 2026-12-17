@@ -1,10 +1,15 @@
-"""The FastAPI app for questions and their original sources.
+"""The FastAPI app with POST /ask and the login and user routes.
 
 Start it from `backend/`:
 
     uv run --env-file ../setup/.env uvicorn compliance_search.api.app:app --port 8000
 """
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Request
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
@@ -14,6 +19,11 @@ from fastapi import FastAPI, HTTPException, Path, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from compliance_search.api.auth_routes import router as auth_router
+from compliance_search.auth.bootstrap import ensure_initial_admin
+from compliance_search.auth.dependencies import get_current_user
+from compliance_search.auth.user_store import StoredUser
+from compliance_search.query.answer.answer_pipeline import answer_question
 from compliance_search.clients.clients_config import load_document_api_settings
 from compliance_search.clients.rest.document_api import download_documents, get_document
 from compliance_search.clients.rest.general_rest_api import RestApiError, RestApiHTTPError, start_session
@@ -22,7 +32,15 @@ from compliance_search.query.answer.answer_pipeline import answer_question
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Compliance Search")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    ensure_initial_admin()
+    yield
+
+
+app = FastAPI(title="Compliance Search", lifespan=lifespan)
+app.include_router(auth_router)
 
 
 @app.exception_handler(Exception)
@@ -33,7 +51,8 @@ async def internal_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 @app.post("/ask")
-def ask(request: AskRequest) -> AskResponse:
+def ask(request: AskRequest, _user: Annotated[StoredUser, Depends(get_current_user)]) -> AskResponse:
+    """Needs a logged-in user of any role. Send the token as `Authorization: Bearer <token>`."""
     return answer_question(request.question)
 
 

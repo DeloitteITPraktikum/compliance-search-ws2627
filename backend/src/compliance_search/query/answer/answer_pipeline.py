@@ -28,7 +28,7 @@ def answer_question(question: str) -> AskResponse:
         with create_database_session(database.supabaseApiKey) as session:
             chunks = retrieve_passages(session, database.supabaseUrl, embedding)
         messages = build_messages(question, chunks)
-        raw_answer = send_messages(client, load_llm_settings(), messages)
+        raw_answer = send_messages(client, load_llm_settings(), messages, ANSWER_FORMAT)
     return parse_answer(raw_answer, chunks)
 
 
@@ -40,6 +40,37 @@ class ModelSource(BaseModel):
 class ModelAnswer(BaseModel):
     answer: str
     sources: list[ModelSource]
+
+
+# JSON schema for the gateway.It must describe the same fields as
+# ModelAnswer. "strict" makes the model unable to produce any other shape.
+ANSWER_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "compliance_answer",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "answer": {"type": "string"},
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "passage": {"type": "integer"},
+                            "quote": {"type": "string"},
+                        },
+                        "required": ["passage", "quote"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["answer", "sources"],
+            "additionalProperties": False,
+        },
+    },
+}
 
 
 def verified_quote(quote: str, chunk: Chunk) -> str:

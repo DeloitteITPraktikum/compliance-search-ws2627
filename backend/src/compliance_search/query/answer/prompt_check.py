@@ -4,7 +4,7 @@ from compliance_search.clients.clients_config import load_llm_settings
 from compliance_search.clients.openai.general_openai_api import OpenAIResponseError, create_openai_client
 from compliance_search.clients.openai.llm_api import send_messages
 from compliance_search.models import Chunk
-from compliance_search.query.answer.answer_pipeline import parse_answer
+from compliance_search.query.answer.answer_pipeline import ANSWER_FORMAT, parse_answer
 from compliance_search.query.retrieval.prompt_builder import build_messages
 
 # One example chunk (DORA Article 26) so the check runs without retrieval.
@@ -54,7 +54,7 @@ def main() -> None:
     with create_openai_client() as client:
         for question, should_refuse in TEST_CASES:
             messages = build_messages(question, [TLPT_CHUNK])
-            raw_answer = send_messages(client, settings, messages)
+            raw_answer = send_messages(client, settings, messages, ANSWER_FORMAT)
             print(f"\nQuestion: {question}")
             print(f"Answer:   {raw_answer}")
             print(f"Result:   {check_answer(raw_answer, should_refuse)}")

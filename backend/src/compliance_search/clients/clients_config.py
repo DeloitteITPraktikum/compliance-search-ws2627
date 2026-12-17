@@ -61,6 +61,27 @@ class DatabaseApiSettings:
     supabaseApiKey: str | None = field(repr=False)
 
 
+@dataclass(frozen=True)
+class AuthSettings:
+    jwtSecret: str = field(repr=False)
+    tokenExpireMinutes: int
+    adminUsername: str | None
+    adminPassword: str | None = field(repr=False)
+
+
+def load_auth_settings() -> AuthSettings:
+    """Read the token settings. JWT_SECRET is required; the admin pair is optional."""
+    secret = os.getenv("JWT_SECRET")
+    if not secret:
+        raise RuntimeError("JWT_SECRET is missing! Set it in setup/.env.")
+    return AuthSettings(
+        jwtSecret=secret,
+        tokenExpireMinutes=int(os.getenv("JWT_EXPIRE_MINUTES", DEFAULT_TOKEN_EXPIRE_MINUTES)),
+        adminUsername=os.getenv("ADMIN_USERNAME") or None,
+        adminPassword=os.getenv("ADMIN_PASSWORD") or None,
+    )
+
+
 def load_document_api_settings() -> DocumentApiSettings:
     return DocumentApiSettings(
         docsUrl=backend_config.DEFAULT_DOCUMENT_API_URL,
