@@ -1,5 +1,8 @@
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { FileIcon } from "../sources";
+import { FileIcon } from "../icons";
+
+const CitationPdf = dynamic(() => import("./citation-pdf"), { ssr: false });
 
 export type Citation = {
   document_id: string;
@@ -143,7 +146,15 @@ function Passage({ source, german }: { source: Citation; german: boolean }) {
           </>
         )}
       </div>
-      {metadata && <iframe key={pdf} title={metadata.title} src={pdf + "&toolbar=0&view=FitH"} />}
+      {metadata && (
+        <CitationPdf
+          key={pdf + ":" + source.quote}
+          file={path + "/file"}
+          title={metadata.title}
+          source={source}
+          german={german}
+        />
+      )}
     </div>
   );
 }
