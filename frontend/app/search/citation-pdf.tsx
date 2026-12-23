@@ -37,28 +37,43 @@ async function quotePosition(page: pdfjs.PDFPageProxy, quote: string) {
   return (first.y + last.y) / (2 * viewport.height);
 }
 
-type Target = { count: number; ratio: number; position: number | null };
+/** Find the quote on the passage's pages. Without a match, use the middle of the first one. */
+async function findQuote(pdf: pdfjs.PDFDocumentProxy, source: Citation) {
+  for (let number = source.page_start; number <= source.page_end; number++) {
+    const position = await pdf
+      .getPage(number)
+      .then((page) => quotePosition(page, source.quote))
+      .catch(() => null);
+    if (position !== null) return { page: number, position };
+  }
+  return { page: source.page, position: null };
+}
+
+type Target = { count: number; ratio: number; page: number; position: number | null };
 
 export default function CitationPdf({
   file,
   title,
   source,
   german,
+  onLocate,
 }: {
   file: string;
   title: string;
   source: Citation;
   german: boolean;
+  onLocate: (page: number) => void;
 }) {
   const [target, setTarget] = useState<Target>();
   const [failed, setFailed] = useState(false);
 
   async function locate(pdf: pdfjs.PDFDocumentProxy) {
     try {
-      const page = await pdf.getPage(source.page);
+      const found = await findQuote(pdf, source);
+      const page = await pdf.getPage(found.page);
       const { width, height } = page.getViewport({ scale: 1 });
-      const position = await quotePosition(page, source.quote).catch(() => null);
-      setTarget({ count: pdf.numPages, ratio: height / width, position });
+      setTarget({ count: pdf.numPages, ratio: height / width, ...found });
+      onLocate(found.page);
     } catch {
       setFailed(true);
     }
@@ -76,7 +91,7 @@ export default function CitationPdf({
           onLoadError={() => setFailed(true)}
           loading={german ? "PDF wird geladen …" : "Loading PDF …"}
         >
-          {target && <Pages target={target} page={source.page} title={title} german={german} />}
+          {target && <Pages target={target} title={title} german={german} />}
         </Document>
       )}
     </div>
@@ -85,12 +100,10 @@ export default function CitationPdf({
 
 function Pages({
   target,
-  page,
   title,
   german,
 }: {
   target: Target;
-  page: number;
   title: string;
   german: boolean;
 }) {
@@ -110,7 +123,7 @@ function Pages({
   const height = Math.round(width * target.ratio);
   const stride = height + 8;
   const total = stride * target.count;
-  const center = (page - 1) * stride + (target.position ?? 0.5) * height;
+  const center = (target.page - 1) * stride + (target.position ?? 0.5) * height;
   const destination = !width ? 0 : Math.max(0, Math.min(total - size.height, center - size.height / 2));
 
   useLayoutEffect(() => {

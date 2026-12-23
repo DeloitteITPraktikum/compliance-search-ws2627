@@ -76,8 +76,10 @@ export function SourcePanel({
 
 function Passage({ source, german }: { source: Citation; german: boolean }) {
   const [metadata, setMetadata] = useState<Metadata | null | undefined>(undefined);
+  // The passage can span several pages. The preview reports the one with the quote.
+  const [located, setLocated] = useState<{ source: Citation; page: number }>();
   const path = "/documents/" + encodeURIComponent(source.document_id);
-  const pdf = path + "/file#page=" + source.page;
+  const pdf = path + "/file#page=" + (located?.source === source ? located.page : source.page);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -148,11 +150,12 @@ function Passage({ source, german }: { source: Citation; german: boolean }) {
       </div>
       {metadata && (
         <CitationPdf
-          key={pdf + ":" + source.quote}
+          key={source.page_start + "-" + source.page_end + ":" + source.quote}
           file={path + "/file"}
           title={metadata.title}
           source={source}
           german={german}
+          onLocate={(page) => setLocated({ source, page })}
         />
       )}
     </div>

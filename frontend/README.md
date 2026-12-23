@@ -74,7 +74,7 @@ To run one engine, use `npm run test:landing -- --project=chromium`.
    notice from `GET /documents/{document_id}` and the original PDF from
    `GET /documents/{document_id}/file`.
 4. The [PDF preview](app/search/citation-pdf.tsx) uses React-PDF and PDF.js to
-   center the quote on the cited page. Scrolling away reveals a return button.
+   find the quote on the passage's pages and center it. Scrolling away reveals a return button.
    If the text cannot be matched, the button returns to the middle of the cited
    page. The [preview test](tests/citation-pdf.spec.ts) uses the German DORA PDF
    from the repository.

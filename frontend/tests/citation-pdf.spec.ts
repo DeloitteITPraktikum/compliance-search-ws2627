@@ -1,23 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { signedIn } from "./session";
 
-test("return to the centered DORA quote after scrolling inside the PDF", async ({ page }) => {
-  const id = "32022R2554_DE";
-  const version = "2022-12-14";
-  const citation = {
-    document_id: id,
-    version,
-    article: "Artikel 26",
-    page: 46,
-    page_start: 46,
-    page_end: 46,
-    quote: "führen mindestens alle drei Jahre anhand von TLPT erweiterte Tests durch.",
-  };
-  await page.route("**/ask", (route) =>
-    route.fulfill({
-      json: { answer: "TLPT [1]", citations: [citation, { ...citation, quote: "Unauffindbarer Wortlaut" }] },
-    }),
-  );
+const id = "32022R2554_DE";
+const version = "2022-12-14";
+const citation = {
+  document_id: id,
+  version,
+  article: "Artikel 26",
+  page: 46,
+  page_start: 46,
+  page_end: 46,
+  quote: "führen mindestens alle drei Jahre anhand von TLPT erweiterte Tests durch.",
+};
+
+/** Ask a question with simulated citations and open the first one. */
+async function openCitation(page: Page, citations: (typeof citation)[]) {
+  await page.route("**/ask", (route) => route.fulfill({ json: { answer: "TLPT [1]", citations } }));
   await page.route("**/documents/" + id, (route) =>
     route.fulfill({
       json: { id, version_date: version, title: "DORA", attribution: "EUR-Lex", binding_note: "" },
@@ -34,6 +32,10 @@ test("return to the centered DORA quote after scrolling inside the PDF", async (
   await page.locator("#question").fill("Wie oft?");
   await page.locator("#question").press("Enter");
   await page.locator(".cite").click();
+}
+
+test("return to the centered DORA quote after scrolling inside the PDF", async ({ page }) => {
+  await openCitation(page, [citation, { ...citation, quote: "Unauffindbarer Wortlaut" }]);
 
   const pdf = page.getByRole("region", { name: "DORA" });
   const button = page.getByRole("button", { name: "Zurück zum Zitat" });
@@ -61,4 +63,12 @@ test("return to the centered DORA quote after scrolling inside the PDF", async (
   const panel = await pdf.boundingBox();
   const canvas = await sheet.boundingBox();
   expect(Math.abs(canvas!.y + canvas!.height / 2 - panel!.y - panel!.height / 2)).toBeLessThan(3);
+});
+
+test("a quote on a later page of its passage opens on that page", async ({ page }) => {
+  await openCitation(page, [{ ...citation, page: 45, page_start: 45 }]);
+
+  const quote = page.getByRole("region", { name: "DORA" }).getByText("von TLPT erweiterte", { exact: true });
+  await expect(quote).toBeInViewport({ timeout: 10000 });
+  await expect(page.getByRole("link", { name: "PDF öffnen" })).toHaveAttribute("href", /#page=46$/);
 });
