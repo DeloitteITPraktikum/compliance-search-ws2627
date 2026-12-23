@@ -24,9 +24,10 @@ from compliance_search.auth.bootstrap import ensure_initial_admin
 from compliance_search.auth.dependencies import get_current_user
 from compliance_search.auth.user_store import StoredUser
 from compliance_search.query.answer.answer_pipeline import answer_question
-from compliance_search.clients.clients_config import load_document_api_settings
-from compliance_search.clients.rest.document_api import download_documents, get_document
-from compliance_search.clients.rest.general_rest_api import RestApiError, RestApiHTTPError, start_session
+from compliance_search.backend_config import DOCUMENTS_TABLE
+from compliance_search.clients.clients_config import load_database_api_settings
+from compliance_search.clients.rest.database_api import create_database_session, download_pdf, search_table_rows
+from compliance_search.clients.rest.general_rest_api import RestApiError
 from compliance_search.models import AskRequest, AskResponse
 from compliance_search.query.answer.answer_pipeline import answer_question
 
@@ -56,7 +57,7 @@ def ask(request: AskRequest, _user: Annotated[StoredUser, Depends(get_current_us
     return answer_question(request.question)
 
 
-# Restrict the path segment to the document API's ID format before adding the bearer key.
+# Restrict the ID before it becomes part of a database filter and a storage path.
 DocumentId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]+$")]
 
 
@@ -69,28 +70,36 @@ class SourceMetadata(BaseModel):
 
 
 @contextmanager
-def document_session() -> Iterator[tuple[requests.Session, str]]:
-    settings = load_document_api_settings()
-    if not settings.gatewayKey:
-        raise HTTPException(status_code=503, detail="Document service not configured")
+def database_session() -> Iterator[tuple[requests.Session, str]]:
+    """Open Supabase for one source request and report its failures as 502."""
+    settings = load_database_api_settings()
+    if not settings.supabaseApiKey:
+        raise HTTPException(status_code=503, detail="Document storage not configured")
     try:
-        with start_session(settings.gatewayKey) as session:
-            yield session, settings.docsUrl.rstrip("/")
+        with create_database_session(settings.supabaseApiKey) as session:
+            yield session, settings.supabaseUrl
     except RestApiError as exc:
-        if isinstance(exc, RestApiHTTPError) and exc.response is not None:
-            if exc.response.status_code in (404, 410):
-                raise HTTPException(status_code=exc.response.status_code, detail="Document unavailable") from exc
         logger.exception("Document request failed")
         raise HTTPException(status_code=502, detail="Document unavailable") from exc
 
 
+def load_source(session: requests.Session, supabase_url: str, document_id: str) -> SourceMetadata:
+    """Read the synced metadata. Unknown documents give 404, deleted ones 410."""
+    columns = ",".join([*SourceMetadata.model_fields, "status"])
+    rows = search_table_rows(
+        session, supabase_url, DOCUMENTS_TABLE, {"id": f"eq.{document_id}"}, columns=columns, limit=1,
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Document unavailable")
+    if rows[0]["status"] == "deleted":
+        raise HTTPException(status_code=410, detail="Document deleted")
+    return SourceMetadata.model_validate(rows[0])
+
+
 @app.get("/documents/{document_id}")
 def source(document_id: DocumentId) -> SourceMetadata:
-    with document_session() as (session, docs_url):
-        metadata = get_document(session, docs_url, document_id)
-    if metadata["status"] == "deleted":
-        raise HTTPException(status_code=410, detail="Document deleted")
-    return SourceMetadata.model_validate(metadata)
+    with database_session() as (session, supabase_url):
+        return load_source(session, supabase_url, document_id)
 
 
 @app.get(
@@ -99,8 +108,9 @@ def source(document_id: DocumentId) -> SourceMetadata:
     responses={200: {"content": {"application/pdf": {}}}},
 )
 def source_pdf(document_id: DocumentId) -> Response:
-    with document_session() as (session, docs_url):
-        pdf = download_documents(session, docs_url, document_id)
+    with database_session() as (session, supabase_url):
+        load_source(session, supabase_url, document_id)
+        pdf = download_pdf(session, supabase_url, document_id)
     if not pdf.startswith(b"%PDF-"):
         raise HTTPException(status_code=502, detail="Invalid PDF")
     return Response(pdf, media_type="application/pdf", headers={"X-Content-Type-Options": "nosniff"})
