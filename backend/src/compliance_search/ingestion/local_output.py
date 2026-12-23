@@ -8,8 +8,10 @@ can be deleted at any time.
 """
 from pathlib import Path
 
+from compliance_search.backend_config import OUTPUT_DIRECTORY_NAME
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
-LOCAL_OUTPUT = REPOSITORY_ROOT / "out"
+LOCAL_OUTPUT = REPOSITORY_ROOT / OUTPUT_DIRECTORY_NAME
 
 PDF_FOLDER = LOCAL_OUTPUT / "pdfs"  # <doc_type>/<id>.pdf, written by ingestion/downloading/download.py
 METADATA_FOLDER = LOCAL_OUTPUT / "metadata"  # <id>.json, written by ingestion/downloading/download.py

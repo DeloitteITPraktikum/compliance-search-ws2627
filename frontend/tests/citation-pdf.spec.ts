@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signedIn } from "./session";
 
 test("return to the centered DORA quote after scrolling inside the PDF", async ({ page }) => {
   const id = "32022R2554_DE";
@@ -28,6 +29,7 @@ test("return to the centered DORA quote after scrolling inside the PDF", async (
       contentType: "application/pdf",
     }),
   );
+  await signedIn(page);
   await page.goto("/search?lang=de");
   await page.locator("#question").fill("Wie oft?");
   await page.locator("#question").press("Enter");

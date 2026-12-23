@@ -3,6 +3,7 @@
 import hashlib
 from datetime import datetime, timezone
 
+from compliance_search.backend_config import DOCUMENTS_TABLE
 from compliance_search.clients.rest.database_api import (
     create_database_session,
     delete_pdf,
@@ -13,9 +14,6 @@ from compliance_search.clients.rest.database_api import (
 )
 from compliance_search.clients.rest.document_api import download_documents, list_documents
 from compliance_search.clients.rest.general_rest_api import start_session
-
-DOCUMENTS_TABLE = "documents"
-
 
 def sync_documents(
     docsUrl: str,

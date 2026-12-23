@@ -18,6 +18,7 @@ def send_messages(
     client: OpenAI,
     settings: LlmSettings,
     messages: list[dict[str, str]],
+    response_format: dict | None = None,
 ) -> str:
     """Send prepared messages and return the first answer.
 
@@ -25,7 +26,8 @@ def send_messages(
     """
     if not messages:
         raise ValueError("messages must not be empty.")
-
+    
+    extra = {"response_format": response_format} if response_format else {}
     start = time.perf_counter()
     response = run_openai_request(
         client,
@@ -34,6 +36,7 @@ def send_messages(
             model=settings.model,
             messages=messages,
             reasoning_effort=settings.reasoningEffort,
+            **extra,
         ),
     )
 

@@ -122,3 +122,15 @@ def test_send_messages_rejects_empty_list_before_calling_gateway():
     with pytest.raises(ValueError, match="messages"):
         send_messages(client, Mock(), [])
     client.chat.completions.create.assert_not_called()
+
+
+def test_send_messages_forwards_response_format():
+    client = Mock()
+    settings = Mock(model="test-model", reasoningEffort="low")
+    create = client.chat.completions.create
+    create.return_value.choices = [Mock(message=Mock(content="{}"))]
+    messages = build_messages("How often?", [make_chunk(26)])
+    response_format = {"type": "json_schema", "json_schema": {"name": "x", "schema": {}}}
+
+    send_messages(client, settings, messages, response_format)
+    assert create.call_args.kwargs["response_format"] == response_format

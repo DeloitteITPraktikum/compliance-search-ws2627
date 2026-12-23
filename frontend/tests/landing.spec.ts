@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { signedIn } from "./session";
 
 async function afterLayout(page: Page) {
   await page.evaluate(
@@ -236,6 +237,7 @@ test("the mobile menu and anchor survive a language change, reload and rotation"
 
 test("reduced motion presents the complete story and both languages without pinning", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await signedIn(page);
   await landing(page);
   await expect(page.locator(".rl-stage")).toHaveCSS("position", "relative");
   await expect(page.locator(".rl-plate:visible")).toHaveCount(4);
@@ -246,7 +248,7 @@ test("reduced motion presents the complete story and both languages without pinn
   await expect(page.locator("#question")).toHaveValue("");
 });
 
-test("the selected German example opens in the real search and citations work after submission", async ({
+test("the selected German example survives sign-in and citations work after submission", async ({
   page,
 }) => {
   const questions: string[] = [];
@@ -259,7 +261,9 @@ test("the selected German example opens in the real search and citations work af
     page_end: 30,
     quote: "innerhalb einer Institutsgruppe",
   };
+  await page.route("**/auth/login", (route) => route.fulfill({ json: { access_token: "test-token" } }));
   await page.route("**/ask", (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer test-token");
     questions.push(route.request().postDataJSON().question);
     return route.fulfill({ json: { answer: "Beispielantwort [1]", citations: [source] } });
   });
@@ -284,6 +288,9 @@ test("the selected German example opens in the real search and citations work af
   await page.locator("[data-source=marisk]").click();
   const original = await page.locator("#example h1").innerText();
   await page.locator(".open-search").click();
+  await page.getByLabel("Benutzername").fill("test-user");
+  await page.getByLabel("Passwort", { exact: true }).fill("secret");
+  await page.getByRole("button", { name: "Anmelden" }).click();
   const input = page.locator("#question");
   await expect(input).toHaveValue(original);
   await expect(page.locator("html")).toHaveAttribute("lang", "de");

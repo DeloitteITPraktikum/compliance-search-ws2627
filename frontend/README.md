@@ -10,14 +10,23 @@ Why Next.js and Vercel: [decision 0012](../docs/decisions/0012-frontend-framewor
 ## Start locally
 
 The landing page and its examples run entirely in the browser. For live searches,
-also start [FastAPI](../docs/reference/ask.md#start-the-app) on port 8000.
-Run these commands from the repository root.
+also start [FastAPI](../docs/reference/ask.md#start-the-app) on port 8000 and sign in
+with a Compliance Search account.
+`frontend_config.ts` points local development to `http://127.0.0.1:8000` and
+production builds to the deployed Render backend. To use another backend, set
+`BACKEND_URL` in `frontend/.env.local` locally or in the Vercel Project
+Environment Variables, then restart or redeploy.
+
+From the repository root, in a second terminal if FastAPI is running:
 
     cd frontend
     npm ci
     npm run dev
 
 Then open http://localhost:3000. Stop the server with `Ctrl + C`.
+Sign in on the search page with an account created by an admin. For a fresh
+database, the initial admin is configured with `ADMIN_USERNAME` and
+`ADMIN_PASSWORD` in `setup/.env`.
 
 ## Other commands
 
@@ -70,7 +79,7 @@ To run one engine, use `npm run test:landing -- --project=chromium`.
    page. The [preview test](tests/citation-pdf.spec.ts) uses the German DORA PDF
    from the repository.
 
-[Next.js rewrites](next.config.ts) forward these paths to FastAPI on
-`http://127.0.0.1:8000`. Set `BACKEND_URL` to another backend base URL before
-starting development or building for production. Only the Python backend needs
-the gateway and database keys.
+[Next.js rewrites](next.config.ts) forward `/ask`, `/auth/*`, and source requests
+to FastAPI. `BACKEND_URL` is the only frontend-specific environment variable
+currently used. Keep `GATEWAY_KEY`, `SUPABASE_API_KEY`, `JWT_SECRET` and admin
+credentials on the backend; do not add them to frontend environment variables.

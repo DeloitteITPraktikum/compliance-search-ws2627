@@ -5,8 +5,13 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
+from compliance_search import backend_config
 from compliance_search.api import app as app_module
 from compliance_search.api.app import app
+from compliance_search.auth import user_store
+from compliance_search.auth.passwords import hash_password
+from compliance_search.auth.tokens import create_access_token
+from compliance_search.auth.user_store import StoredUser
 from compliance_search.query.answer import answer_pipeline
 from compliance_search.query.answer.prompt_check import TLPT_CHUNK
 from compliance_search.query.retrieval import vector_search
@@ -26,8 +31,8 @@ def gateway(monkeypatch, page_start):
     """Run the actual HTTP route and pipeline with local gateway and database responses."""
     monkeypatch.setenv("GATEWAY_KEY", "test")
     monkeypatch.setenv("SUPABASE_API_KEY", "test")
-    monkeypatch.setenv("SUPABASE_URL", "https://db.invalid")
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    monkeypatch.setattr(backend_config, "DEFAULT_DATABASE_API_URL", "https://db.invalid")
+    monkeypatch.setattr(backend_config, "DEFAULT_EMBEDDING_DIMENSIONS", 2)
     client = MagicMock()
     monkeypatch.setattr(answer_pipeline, "create_openai_client", lambda: client)
     gateway = client.__enter__.return_value
@@ -48,8 +53,34 @@ def gateway(monkeypatch, page_start):
 
 
 @pytest.fixture
-def client(gateway):
-    return TestClient(app)
+def auth_headers(monkeypatch):
+    """A logged-in user of the role 'user'. The user lookup is faked, so no database is needed."""
+    monkeypatch.setenv("JWT_SECRET", "test-secret-with-at-least-32-bytes!!")
+    user = StoredUser("tester", "Tester", hash_password("long-enough"), "user")
+    monkeypatch.setattr(user_store, "get_user", lambda username: user if username == "tester" else None)
+    return {"Authorization": f"Bearer {create_access_token('tester')}"}
+
+
+@pytest.fixture
+def client(gateway, auth_headers):
+    return TestClient(app, headers=auth_headers)
+
+
+def test_ask_rejects_a_request_without_a_login(gateway, auth_headers):
+    client = TestClient(app)
+
+    response = client.post("/ask", json={"question": "How often must TLPT run?"})
+
+    assert response.status_code == 401
+    gateway.chat.completions.create.assert_not_called()
+
+
+def test_ask_rejects_a_forged_token(gateway, auth_headers):
+    client = TestClient(app, headers={"Authorization": "Bearer not-a-real-token"})
+
+    response = client.post("/ask", json={"question": "How often must TLPT run?"})
+
+    assert response.status_code == 401
 
 
 @pytest.mark.parametrize("page_start", [46, 45])
@@ -101,12 +132,12 @@ def test_ask_rejects_a_body_that_is_not_json(client):
     assert "detail" in response.json()
 
 
-def test_ask_turns_an_internal_error_into_a_500_response(monkeypatch):
+def test_ask_turns_an_internal_error_into_a_500_response(monkeypatch, auth_headers):
     def broken(question):
         raise RuntimeError("search is down")
 
     monkeypatch.setattr(app_module, "answer_question", broken)
-    client = TestClient(app, raise_server_exceptions=False)
+    client = TestClient(app, headers=auth_headers, raise_server_exceptions=False)
 
     response = client.post("/ask", json={"question": "How often must TLPT run?"})
 
@@ -133,11 +164,24 @@ def test_ask_embeds_the_actual_question_and_returns_refusal(client, gateway, que
     "invalid JSON",
     json.dumps({"answer": "Every day [1].", "sources": [{"passage": 1, "quote": "every day"}]}),
 ])
-def test_invalid_model_output_fails_without_a_second_generation(gateway, output):
+def test_invalid_model_output_fails_without_a_second_generation(gateway, auth_headers, output):
     chat = gateway.chat.completions.create
     chat.return_value.choices[0].message.content = output
-    client = TestClient(app, raise_server_exceptions=False)
+    client = TestClient(app, headers=auth_headers, raise_server_exceptions=False)
     response = client.post("/ask", json={"question": "How often?"})
     assert response.status_code == 500
     assert response.json() == {"detail": "Internal server error"}
     chat.assert_called_once()
+
+
+def test_ask_requests_the_answer_json_schema(client, gateway):
+    chat = gateway.chat.completions.create
+    chat.return_value.choices[0].message.content = json.dumps({
+        "answer": "Testing at least every three years [1].",
+        "sources": [{"passage": 1, "quote": "at least every 3 years"}],
+    })
+    client.post("/ask", json={"question": "How often must TLPT run?"})
+
+    response_format = chat.call_args.kwargs["response_format"]
+    assert response_format["type"] == "json_schema"
+    assert response_format["json_schema"]["strict"] is True

@@ -15,14 +15,18 @@ is unique: <document id>#<unit key>#part-001.
 import hashlib
 from collections import Counter
 
+from compliance_search.backend_config import (
+    CHUNK_MAX_CHARS,
+    CHUNK_OVERLAP_CHARS,
+    CHUNKER_VERSION,
+)
 from compliance_search.ingestion.chunking.decisions import note
 from compliance_search.ingestion.chunking.units.draft import Block, DraftUnit
 from compliance_search.models import Chunk
 
 # Bump when the chunking rules change, so cached embeddings are rebuilt
-CHUNKER_VERSION = "5"
-DEFAULT_MAX_CHARS = 4000
-DEFAULT_OVERLAP_CHARS = 400
+DEFAULT_MAX_CHARS = CHUNK_MAX_CHARS
+DEFAULT_OVERLAP_CHARS = CHUNK_OVERLAP_CHARS
 
 
 def build_chunks(units: list[DraftUnit], metadata: dict, max_chars: int = DEFAULT_MAX_CHARS, *,
