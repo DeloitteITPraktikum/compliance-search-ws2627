@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { FileIcon, topics } from "../sources";
+import { topics } from "../sources";
+import { FileIcon, RegLensIcon } from "../icons";
+import { useDocumentLanguage } from "../use-document-language";
 import { SourcePanel, type Citation } from "./source-panel";
 import "./search.css";
 
@@ -48,6 +50,7 @@ export default function Tool() {
 function Search() {
   const params = useSearchParams();
   const german = params.get("lang") === "de";
+  useDocumentLanguage(german ? "de" : "en");
   const topic = topics.find((item) => item.key === params.get("example"));
   return (
     <Workspace
@@ -203,6 +206,7 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
   }
 
   const newLabel = t("New chat", "Neuer Chat");
+  const overviewUrl = german ? "/?lang=de" : "/";
   const home = t("Overview", "Übersicht");
   const sidebar = compact
     ? t("Expand sidebar", "Seitenleiste öffnen")
@@ -226,7 +230,7 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
       <div id="study" lang={german ? "de" : "en"} data-space="auth">
         <main id="research">
           <section className="auth-card" aria-labelledby="auth-title">
-            <Link href="/" className="auth-brand">RegLens</Link>
+            <Link href={overviewUrl} className="auth-brand">RegLens</Link>
             <h1 id="auth-title">{t("Sign in to ask", "Anmelden, um Fragen zu stellen")}</h1>
             <p>
               {t(
@@ -316,13 +320,8 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
         <div id="desk-slot">
           <aside id="sidebar" aria-label="Navigation">
             <div className="side-top">
-              <Link href="/" className="product-name">
-                <svg viewBox="0 0 34 34" width="31" height="31" fill="none" aria-hidden="true">
-                  <rect width="34" height="34" rx="9" fill="#103f33" />
-                  <circle cx="15" cy="14.8" r="8" stroke="#adf157" strokeWidth="2.45" />
-                  <path d="m21 20.8 6.1 6" stroke="#adf157" strokeWidth="2.7" strokeLinecap="round" />
-                  <path d="M12 12.5h6M12 16.7h4" stroke="#f3fff0" strokeWidth="1.75" strokeLinecap="round" />
-                </svg>
+              <Link href={overviewUrl} className="product-name">
+                <RegLensIcon size={31} />
                 RegLens
               </Link>
               <button
@@ -359,7 +358,7 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
                 </svg>
                 <span>{newLabel}</span>
               </button>
-              <Link href="/" className="side-item" title={home} aria-label={home}>
+              <Link href={overviewUrl} className="side-item" title={home} aria-label={home}>
                 ← <span>{home}</span>
               </Link>
             </div>
@@ -371,7 +370,7 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
           </button>
           <h1 className="visually-hidden">RegLens</h1>
           <div id="chat-bar">
-            <Link href="/" id="open-side" aria-label={home}>
+            <Link href={overviewUrl} id="open-side" aria-label={home}>
               ← RegLens
             </Link>
             <div className="chat-info">

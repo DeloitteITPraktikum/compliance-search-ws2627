@@ -1,5 +1,8 @@
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { FileIcon } from "../sources";
+import { FileIcon } from "../icons";
+
+const CitationPdf = dynamic(() => import("./citation-pdf"), { ssr: false });
 
 export type Citation = {
   document_id: string;
@@ -73,8 +76,10 @@ export function SourcePanel({
 
 function Passage({ source, german }: { source: Citation; german: boolean }) {
   const [metadata, setMetadata] = useState<Metadata | null | undefined>(undefined);
+  // The passage can span several pages. The preview reports the one with the quote.
+  const [located, setLocated] = useState<{ source: Citation; page: number }>();
   const path = "/documents/" + encodeURIComponent(source.document_id);
-  const pdf = path + "/file#page=" + source.page;
+  const pdf = path + "/file#page=" + (located?.source === source ? located.page : source.page);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -143,7 +148,16 @@ function Passage({ source, german }: { source: Citation; german: boolean }) {
           </>
         )}
       </div>
-      {metadata && <iframe key={pdf} title={metadata.title} src={pdf + "&toolbar=0&view=FitH"} />}
+      {metadata && (
+        <CitationPdf
+          key={source.page_start + "-" + source.page_end + ":" + source.quote}
+          file={path + "/file"}
+          title={metadata.title}
+          source={source}
+          german={german}
+          onLocate={(page) => setLocated({ source, page })}
+        />
+      )}
     </div>
   );
 }
