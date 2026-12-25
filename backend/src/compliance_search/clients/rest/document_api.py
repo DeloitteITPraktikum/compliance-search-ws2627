@@ -23,17 +23,6 @@ def list_documents(
     return response.json()
 
 
-def get_document(session: requests.Session, docs_url: str, document_id: str) -> dict[str, Any]:
-    """Fetch the publisher metadata for one version and language."""
-    response = send_api_request(
-        session,
-        "GET",
-        f"{docs_url}/documents/{document_id}",
-        timeout=DOCUMENT_API_TIMEOUT_SECONDS,
-    )
-    return response.json()
-
-
 def download_documents(
     session: requests.Session,
     docsUrl: str,

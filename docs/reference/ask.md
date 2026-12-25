@@ -95,8 +95,10 @@ Errors use FastAPI's default format: a JSON object with a `detail` field.
 ## Source links
 
 When a reader opens a citation, the UI calls two read-only FastAPI routes.
-Both use the [document service](../../handbook/03-document-api.md) with the backend's
-`GATEWAY_KEY`. The external service also owns the full catalogue and health routes.
+Both read the copy that the [document sync](document-synchronization.md) keeps in Supabase:
+metadata from the `documents` table and PDFs from the `documents` storage bucket. They need
+`SUPABASE_API_KEY` and never call the external document service. A change by the publisher
+therefore appears after the next sync.
 
 | Route | Result |
 |---|---|
@@ -105,8 +107,9 @@ Both use the [document service](../../handbook/03-document-api.md) with the back
 
 The UI compares the ID and version date with the citation before displaying the
 [original legal notice](../../handbook/05-corpus.md#the-legal-notice) and the PDF.
-If the service cannot supply that edition, the cited quote remains readable.
-Missing and deleted documents return 404 and 410 respectively.
+If Supabase cannot supply that edition, the cited quote remains readable.
+Missing and deleted documents return 404 and 410 respectively. If Supabase fails or a PDF is missing
+from storage, the routes return 502.
 
 ## Tests
 
