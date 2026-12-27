@@ -10,7 +10,6 @@ from compliance_search.ingestion.chunking.text.cleaning import clean
 from compliance_search.ingestion.chunking.units.circulars import layout_row
 from compliance_search.ingestion.grader_keys import normalize_article
 from compliance_search.ingestion.local_output import PARSED_FOLDER, REPOSITORY_ROOT
-from compliance_search.ingestion.parsing.parser import prepare_pdf
 from compliance_search.ingestion.parsing.watermarks import find_watermarked_pages
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.verification.verify_viewer import category
@@ -73,6 +72,8 @@ def units(chunks):
 # Is an Acrobat watermark form removed from the page and its content stream, and the rest kept?
 @pytest.mark.parametrize("derotate", [True, False])
 def test_watermark_removed(tmp_path, derotate):
+    from compliance_search.ingestion.parsing.parser import prepare_pdf
+
     writer = PdfWriter()
     page = writer.add_blank_page(200, 200)
     form = DecodedStreamObject()

@@ -1,3 +1,5 @@
+"""Detect duplicate identifiers and unreadable citation labels."""
+
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.models import Chunk
 
