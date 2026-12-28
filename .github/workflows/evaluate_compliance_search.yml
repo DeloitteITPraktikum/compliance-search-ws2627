@@ -61,7 +61,7 @@ jobs:
           done
           echo "app did not answer on port 8000 within 2 minutes" && exit 1
 
-      # Die lokale App gegen die 20 Beispielfragen bewerten und jeden Lauf in Supabase speichern (--save).
+      # Die lokale App gegen die 20 Beispielfragen bewerten und jeden Lauf samt PDF in Supabase speichern (--save).
       - name: Grade the sample questions
         run: uv run --project backend --python 3.12 evals/grade_authenticated.py --url http://localhost:8000 --judge-model gpt-6-luna --out report.json --save
 
@@ -70,7 +70,9 @@ jobs:
         if: always()
         with:
           name: report-${{ github.run_number }}
-          path: report.json
+          path: |
+            report.json
+            report.pdf
           if-no-files-found: ignore
 
       # TODO: fail on the numbers you care about. Start at 0.6 and raise it.
