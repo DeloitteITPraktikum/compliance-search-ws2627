@@ -25,7 +25,7 @@ TOKEN=$(curl -s -X POST http://localhost:8000/auth/login -H 'content-type: appli
   -d '{"username": "anna", "password": "..."}' | python -c 'import sys, json; print(json.load(sys.stdin)["access_token"])')
 ```
 
-The token is valid for `JWT_EXPIRE_MINUTES` (default 480). Missing, invalid or expired tokens get `401`. Set `JWT_SECRET` in [the environment template](../../setup/.env.example); without it the app refuses to issue tokens.
+The token is valid for 480 minutes (`DEFAULT_TOKEN_EXPIRE_MINUTES` in [backend_config.py](../../backend/src/compliance_search/backend_config.py)). Missing, invalid or expired tokens get `401`. Set `JWT_SECRET` in [the environment template](../../setup/.env.example); without it the app refuses to issue tokens.
 
 The first admin comes from `ADMIN_USERNAME` and `ADMIN_PASSWORD` at startup, only while no admin exists. Admins create and manage other users with `POST /users`, `GET /users`, `PATCH /users/{username}` and `DELETE /users/{username}`. Each user changes their own password with `POST /auth/change-password`. Passwords are stored only as Argon2 hashes in the `users` table ([migration](../../db/migrations/20261214120000_create_users.sql)).
 
