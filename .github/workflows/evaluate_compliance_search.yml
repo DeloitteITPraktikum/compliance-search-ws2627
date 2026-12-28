@@ -1,10 +1,12 @@
 name: Evaluate compliance search
 
 # Grades your app on the sample questions with the team key CI_GATEWAY_KEY.
-# Start it by hand: Actions tab, "Evaluate compliance search", "Run workflow", then pick main or
-# the branch of a pull request. From a terminal:
+# Runs after every merge to main. To grade another branch, start it by hand:
+# Actions tab, "Evaluate compliance search", "Run workflow", then pick the branch. From a terminal:
 #   gh workflow run evaluate_compliance_search.yml --ref <branch>
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:

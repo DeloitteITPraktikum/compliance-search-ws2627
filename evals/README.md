@@ -85,7 +85,8 @@ The last lines name the JSON report and the PDF in `out/grader/`.
 | Local | A new JSON file and a PDF with the same name in `out/grader/` at the repository root, for example `20261228-191500-lokal.json`. Git ignores the folder. With `--save` also in Supabase, like the workflow |
 | GitHub workflow [`evaluate_compliance_search.yml`](../.github/workflows/evaluate_compliance_search.yml) | Always in the Supabase table `evaluation_runs` and the PDF in the bucket `evaluation_reports` (the workflow sets `--save`), plus both files as a workflow artifact |
 
-The workflow needs the repository secrets `GRADER_USERNAME` and `GRADER_PASSWORD`.
+The workflow runs after every merge to `main`. To grade another branch, start it by hand
+in the Actions tab. It needs the repository secrets `GRADER_USERNAME` and `GRADER_PASSWORD`.
 Before the first run with `--save`, apply the migrations for the
 [table](../db/migrations/20261228120000_create_evaluation_runs.sql) and the
 [bucket](../db/migrations/20261228130000_create_evaluation_reports_bucket.sql) once.
