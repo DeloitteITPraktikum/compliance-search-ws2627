@@ -2,7 +2,7 @@ from collections import Counter
 
 import pytest
 
-from compliance_search.ingestion.local_output import PARSED_FOLDER
+from compliance_search.local_output_config import PARSED_FOLDER
 from compliance_search.ingestion.grader_keys import normalize_article
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.chunking.chunker import chunk_elements

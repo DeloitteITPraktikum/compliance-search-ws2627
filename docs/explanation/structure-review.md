@@ -66,6 +66,7 @@ The first function in each ingestion stage is the entry point for the nightly jo
 | File | What it does |
 |---|---|
 | [models.py](../../backend/src/compliance_search/models.py) | Defines the request, response, citation and shared Chunk data models. |
+| [local_output_config.py](../../backend/src/compliance_search/local_output_config.py) | Defines the output paths for local commands. |
 
 ### [query/answer](../../backend/src/compliance_search/query/answer)
 
@@ -94,7 +95,6 @@ The first function in each ingestion stage is the entry point for the nightly jo
 | File | What it does |
 |---|---|
 | [README.md](../../backend/src/compliance_search/ingestion/README.md) | Explains the nightly job, manual commands, outputs and database writes. |
-| [local_output.py](../../backend/src/compliance_search/ingestion/local_output.py) | Defines the output paths for local commands. |
 | [run_report.py](../../backend/src/compliance_search/ingestion/run_report.py) | Counts refresh failures and formats progress for local runs. |
 | [grader_keys.py](../../backend/src/compliance_search/ingestion/grader_keys.py) | Loads the student grader’s label normalization for verification. |
 

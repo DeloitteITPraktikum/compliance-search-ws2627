@@ -54,7 +54,7 @@ from compliance_search.backend_config import (
 )
 from compliance_search.ingestion.chunking.chunker import PipelineTrace, trace_elements
 from compliance_search.ingestion.downloading.download import is_up_to_date, load_active_documents
-from compliance_search.ingestion.local_output import LOCAL_OUTPUT, PARSED_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
+from compliance_search.local_output_config import LOCAL_OUTPUT, PARSED_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.verification.verify_viewer import (
     build_viewer_payload,

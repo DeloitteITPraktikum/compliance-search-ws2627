@@ -29,7 +29,7 @@ from collections import Counter
 from pathlib import Path
 
 from compliance_search.ingestion.chunking.decisions import DECISIONS
-from compliance_search.ingestion.local_output import CHUNKS_FOLDER, LOCAL_OUTPUT, REPOSITORY_ROOT
+from compliance_search.local_output_config import CHUNKS_FOLDER, LOCAL_OUTPUT, REPOSITORY_ROOT
 from compliance_search.ingestion.grader_keys import normalize_article
 from compliance_search.ingestion.verification.check_chunks import find_problems, read_chunks
 from compliance_search.models import Chunk

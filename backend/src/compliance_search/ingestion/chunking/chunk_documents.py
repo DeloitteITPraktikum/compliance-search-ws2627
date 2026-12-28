@@ -20,7 +20,7 @@ from pathlib import Path
 
 from compliance_search.ingestion.chunking.chunker import chunk_elements
 from compliance_search.ingestion.chunking.metadata import infer_metadata
-from compliance_search.ingestion.local_output import (
+from compliance_search.local_output_config import (
     CHUNKS_FOLDER,
     METADATA_FOLDER,
     PARSED_FOLDER,

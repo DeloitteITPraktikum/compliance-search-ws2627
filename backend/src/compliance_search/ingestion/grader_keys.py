@@ -8,7 +8,7 @@ sync, the API) does not import this module.
 """
 import sys
 
-from compliance_search.ingestion.local_output import REPOSITORY_ROOT
+from compliance_search.local_output_config import REPOSITORY_ROOT
 
 sys.path.insert(0, str(REPOSITORY_ROOT / "evals" / "student_kit"))
 from keys import normalize_article  # noqa: E402
