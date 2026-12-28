@@ -11,43 +11,82 @@ a login before accepting `/ask` requests. The grader logs in once at
 `{url}/auth/login`, then sends the returned bearer token with every `/ask`
 request.
 
-From `setup/`, add these values to the local `.env` file:
+The metrics are the same as in `student_kit/grade.py`, which has no login and
+therefore gets `401` from our `/ask`. The report also holds `backend_config` and
+`grader`: `student_kit` or `gold` by the folder of the question file, `eigene Fragen`
+for a file from anywhere else.
 
-```dotenv
-GRADER_USERNAME=your-grader-username
-GRADER_PASSWORD=your-grader-password
-KEY=your-document-api-and-judge-key
-DOCS_URL=https://your-document-api
-GATEWAY_URL=https://your-model-gateway/v1
-```
+## Run it locally
 
-Use a regular grader account, not the admin account. Keep `.env` local; the
-grader does not print or store the login credentials or access token in its
-report. `KEY`, `DOCS_URL`, and `GATEWAY_URL` remain separate from app login:
-the key is used for the document API and optional judge. Leave `GATEWAY_URL`
-unset to skip judge scoring.
+Run all commands from the repository root. You need two terminals.
 
-Run from `setup/`:
+### 1. Set up `.env`
+
+Copy [`setup/.env.example`](../setup/.env.example) to `setup/.env` if you have not
+done so yet. The backend and the grader read these values:
+
+| Variable | Used for |
+|---|---|
+| `GATEWAY_KEY`, `SUPABASE_API_KEY`, `JWT_SECRET` | The backend: models, database and login tokens |
+| `GRADER_USERNAME`, `GRADER_PASSWORD` | The login of the grader. Use a regular account, not the admin |
+| `KEY`, `DOCS_URL` | The document API, for the check that cited documents are current |
+| `GATEWAY_URL` | The judge. Leave it unset to skip judge scoring |
+
+No grader account yet? Start the backend (step 2) and open http://localhost:8000/docs.
+Log in as an admin with `POST /auth/login`, paste the `access_token` under **Authorize**
+and create a user with the role `user` with `POST /users`. Local backend and Render share
+one database, so the account works for both.
+
+Keep `.env` local. The grader does not write credentials or tokens to its report.
+
+### 2. Start the backend
+
+In the first terminal:
 
 ```sh
-uv run --project ../backend --env-file .env ../evals/grade_authenticated.py --url https://compliance-search-ws2627.onrender.com
+uv run --project backend --env-file setup/.env uvicorn compliance_search.api.app:app --port 8000
 ```
 
-The CLI also supports `--gold` to select another JSONL question catalog and
-`--judge-model` to select the judge model. By default it reads
-`evals/student_kit/sample.jsonl` and uses the same metrics as `student_kit/grade.py`.
-The report also holds `backend_config` and `grader`: `student_kit` or `gold` by the folder
-of the question file, `eigene Fragen` for a file from anywhere else.
+Wait for `Application startup complete` and leave the terminal open.
+
+### 3. Run the grader
+
+In the second terminal:
+
+```sh
+uv run --project backend --env-file setup/.env evals/grade_authenticated.py --url http://localhost:8000
+```
+
+The last lines name the JSON report and the PDF in `out/grader/`.
+
+### Options
+
+| Option | Effect |
+|---|---|
+| `--url` | The backend to grade. For Render: `https://compliance-search-ws2627.onrender.com`, without step 2 |
+| `--judge-model` | The judge, by default `gpt-6-1-sol` as in the GitHub workflow. `gpt-6-luna` costs about a twelfth per call. Compare only runs with the same judge |
+| `--gold` | Another JSONL file with questions, by default `evals/student_kit/sample.jsonl` |
+| `--out` | Path and name of the report, for example `out/grader/my-run.json`. The name must end in `.json`; the PDF is stored next to it as `my-run.pdf`. An existing file is overwritten. Without this option, each run gets new files in `out/grader/`, named by time |
+| `--save` | Also share the run with the team: it gets a `GraderReport#` number in the Supabase table `evaluation_runs`, and its PDF goes to the bucket `evaluation_reports` |
+
+### If something fails
+
+| Message | Cause |
+|---|---|
+| `Could not reach the login endpoint` | The backend is not running or has not finished starting |
+| `Login failed with HTTP 401` | `GRADER_USERNAME` or `GRADER_PASSWORD` is wrong, or the account does not exist |
+| `Login failed with HTTP 500` | Often a missing `JWT_SECRET`. The backend terminal shows the details |
+| `HTTP Error 500` for a question in the report | The backend failed on this question, which then scores 0. Look for `Unhandled error on POST /ask` in the backend terminal |
 
 ## Where runs are stored
 
 | Run | Stored in |
 |---|---|
-| Local | A new JSON file and a PDF with the same name in `out/grader/` at the repository root, for example `20261228-191500-lokal.json`. Git ignores the folder. `--out` names another JSON file |
+| Local | A new JSON file and a PDF with the same name in `out/grader/` at the repository root, for example `20261228-191500-lokal.json`. Git ignores the folder. With `--save` also in Supabase, like the workflow |
 | GitHub workflow [`evaluate_compliance_search.yml`](../.github/workflows/evaluate_compliance_search.yml) | Always in the Supabase table `evaluation_runs` and the PDF in the bucket `evaluation_reports` (the workflow sets `--save`), plus both files as a workflow artifact |
 
 The workflow needs the repository secrets `GRADER_USERNAME` and `GRADER_PASSWORD`.
-Before the first run, apply the migrations for the
+Before the first run with `--save`, apply the migrations for the
 [table](../db/migrations/20261228120000_create_evaluation_runs.sql) and the
 [bucket](../db/migrations/20261228130000_create_evaluation_reports_bucket.sql) once.
 Each row holds:
@@ -72,16 +111,3 @@ needs a look. `PROBLEM_RULES` in that file decides which questions these are.
 `GraderReport#0001` is stored as `GraderReport-0001.pdf`, because a `#` cuts off
 the rest of a URL. The bucket is private: open the files in the Supabase dashboard
 under Storage.
-
-### Compare runs
-
-Run this in the Supabase SQL editor:
-
-```sql
-select id, created_at, target,
-       backend_config->>'DEFAULT_LLM_MODEL' as llm,
-       report->>'judge' as judge,
-       report->'total'->>'citation_recall' as citation_recall
-from evaluation_runs
-order by run_number desc;
-```
