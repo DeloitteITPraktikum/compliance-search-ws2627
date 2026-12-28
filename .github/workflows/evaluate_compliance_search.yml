@@ -63,7 +63,7 @@ jobs:
 
       # Die lokale App gegen die 20 Beispielfragen bewerten und jeden Lauf samt PDF in Supabase speichern (--save).
       - name: Grade the sample questions
-        run: uv run --project backend --python 3.12 evals/grade_authenticated.py --url http://localhost:8000 --judge-model gpt-6-luna --out report.json --save
+        run: uv run --project backend --python 3.12 evals/grade_authenticated.py --url http://localhost:8000 --judge-model gpt-6-1-sol --out report.json --save
 
       # Report auch bei Fehlern als Artifact speichern.
       - uses: actions/upload-artifact@v4
