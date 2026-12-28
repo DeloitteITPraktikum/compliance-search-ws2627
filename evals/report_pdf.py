@@ -200,13 +200,6 @@ def _add_tiles(pdf, report, problem_count):
     pdf.write_text(
         f"{problem_count} von {len(report['items'])} Fragen mit Auffälligkeiten", size=10, bold=True,
     )
-    pdf.write_text(
-        "Bestwert ist 1, beim Judge 2. Rot und fett: unter "
-        f"{format_score(WEAK_SHARE)}, beim Judge unter {format_score(WEAK_SHARE * 2)}. "
-        "Ein Strich heißt, der Wert gilt hier nicht. "
-        "Die Gesamtwerte enthalten keine Fragen der Level 10 und 11.",
-        size=7.5, color=MUTED,
-    )
 
 
 def _add_config(pdf, config):
