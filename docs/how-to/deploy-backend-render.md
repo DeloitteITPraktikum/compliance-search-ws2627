@@ -29,7 +29,8 @@ Before deployment, set these values under the Render service's Environment:
 
 The admin account is created only when the users table has no admin. Apply the
 [database migrations](../reference/document-synchronization.md#deployment),
-including the [users table migration](../../db/migrations/20261214120000_create_users.sql),
+including the [users table migration](../../db/migrations/20261214120000_create_users.sql)
+and the [chats migration](../../db/migrations/20261228140000_create_chats.sql),
 before starting the service. Check `DEFAULT_DATABASE_API_URL` in
 [backend_config.py](../../backend/src/compliance_search/backend_config.py).
 
