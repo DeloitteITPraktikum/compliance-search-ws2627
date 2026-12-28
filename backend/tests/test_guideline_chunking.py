@@ -1,3 +1,5 @@
+"""Check guideline section selection, paragraph boundaries and citation metadata."""
+
 import pytest
 from compliance_search.ingestion.chunking.chunker import chunk_elements, trace_elements
 from compliance_search.ingestion.chunking.chunk_documents import read_elements
@@ -254,3 +256,14 @@ def test_real_guideline(document_id):
     assert ("Function means any processes" in definitions or "Funktion: Bezeichnet jegliche Prozesse" in definitions)
     assert not any("https://" in chunk.text for chunk in chunks if chunk.label == "Paragraph 99")
     assert paragraphs(chunks)["Paragraph 18"].headings[0].startswith("4. ")
+
+
+def test_adjacent_short_paragraphs_keep_separate_text_and_pages():
+    source = guideline_en(guidelines=[para(5, "Yes.", 8), para(6, "No.", 9)])
+
+    chunks = chunk_elements(source, metadata())
+
+    assert [(c.label, c.text, c.page_start, c.page_end) for c in chunks[4:]] == [
+        ("Paragraph 5", "Yes.", 8, 8),
+        ("Paragraph 6", "No.", 9, 9),
+    ]

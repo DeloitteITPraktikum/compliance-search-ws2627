@@ -1,3 +1,5 @@
+"""Verify that tracing explains the same chunks produced during ingestion."""
+
 import re
 from copy import deepcopy
 from pathlib import Path

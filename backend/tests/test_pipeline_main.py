@@ -1,16 +1,14 @@
 """The nightly ingestion pipeline, using a small document and no external services."""
 import hashlib
-from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
 from docling.datamodel.base_models import ConversionStatus
-from docling_core.types.doc import DoclingDocument, TableCell, TableData
-from pypdf import PdfWriter
 
+from compliance_search.clients.rest.general_rest_api import RestApiHTTPError, RestApiTimeoutError
 from compliance_search.ingestion.chunking import chunk_documents as chunking
 from compliance_search.ingestion.indexing import store_chunks
-from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
+from compliance_search.ingestion.models.documents import ParsedDocument
 from compliance_search.ingestion.parsing import parse_documents as parsing, parser
 from compliance_search.ingestion.sync import refresh_search_data as refresh, update_chunks as update
 from compliance_search.ingestion.verification import verify_server
@@ -37,80 +35,6 @@ ELEMENTS = [
 ]
 METADATA = {"id": "32025R0301_EN", "family_id": "32025R0301", "version_date": "2024-10-23",
             "language": "EN", "doc_type": "delegated_regulation", "title": "Delegated Regulation (EU) 2025/301"}
-
-
-# Does parse_document hand the PDF bytes to Docling and keep the metadata?
-def test_parse_document_uses_docling(monkeypatch):
-    calls = []
-    monkeypatch.setattr(
-        parsing, "parse_pdf_bytes",
-        lambda pdf_bytes, *, converter=None: calls.append(pdf_bytes) or ELEMENTS,
-    )
-
-    parsed = parsing.parse_document(DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF"))
-
-    assert calls == [b"%PDF"]
-    assert (parsed.metadata, parsed.elements) == (METADATA, ELEMENTS)
-
-
-# Does parse_documents report a failing document and go on with the next one?
-def test_parse_documents_skips_failures(monkeypatch, capsys):
-    factory = Mock()
-    monkeypatch.setattr(parsing, "create_converter", factory)
-
-    def parse(pdf_bytes, *, converter):
-        assert converter is factory.return_value
-        if pdf_bytes == b"bad":
-            raise RuntimeError("broken PDF")
-        return ELEMENTS
-
-    monkeypatch.setattr(parsing, "parse_pdf_bytes", parse)
-    documents = [DownloadedDocument(metadata={"id": "BAD"}, pdf_bytes=b"bad"),
-                 DownloadedDocument(metadata=METADATA, pdf_bytes=b"%PDF")]
-
-    parsed = list(parsing.parse_documents(documents))
-
-    factory.assert_called_once()
-    assert [document.metadata["id"] for document in parsed] == ["32025R0301_EN"]
-    assert "could not parse BAD: broken PDF" in capsys.readouterr().out
-
-
-def blank_pdf():
-    pdf = BytesIO()
-    writer = PdfWriter()
-    writer.add_blank_page(200, 200)
-    writer.write(pdf)
-    return pdf.getvalue()
-
-
-def test_prepare_pdf_reuses_an_unchanged_source(tmp_path):
-    source = tmp_path / "source.pdf"
-    source.write_bytes(blank_pdf())
-
-    assert parser.prepare_pdf(source, tmp_path) == source
-    assert list(tmp_path.iterdir()) == [source]
-
-
-def test_no_elements_fails_in_the_shared_parser(monkeypatch):
-    result = Mock(status=ConversionStatus.SUCCESS, document=DoclingDocument(name="empty"))
-    monkeypatch.setattr(parser.DocumentConverter, "convert", Mock(return_value=result))
-
-    with pytest.raises(ValueError, match="no text"):
-        parsing.parse_document(DownloadedDocument(metadata=METADATA, pdf_bytes=blank_pdf()))
-
-
-def test_parser_keeps_table_rows_without_exporting_markdown(monkeypatch):
-    doc = DoclingDocument(name="table")
-    cell = TableCell(text="Scope", start_row_offset_idx=0, end_row_offset_idx=1,
-                     start_col_offset_idx=0, end_col_offset_idx=1)
-    doc.add_table(data=TableData(num_rows=1, num_cols=1, table_cells=[cell]))
-    result = Mock(status=ConversionStatus.SUCCESS, document=doc)
-    monkeypatch.setattr(parser.DocumentConverter, "convert", Mock(return_value=result))
-
-    [table] = parser.parse_pdf_bytes(blank_pdf())
-
-    assert table["rows"] == [["Scope"]]
-    assert "markdown" not in table
 
 
 # Does chunk_document cut the recital and the article, with the metadata of the document API?
@@ -197,22 +121,13 @@ def test_changed_pdf_is_reparsed_even_after_a_failed_refresh(monkeypatch, tmp_pa
 
 
 @pytest.fixture
-def pipeline(monkeypatch):
+def pipeline(monkeypatch, fake_ingestion_services):
     """Run all four stages, substituting only the external services and PDF parser."""
-    rows = [METADATA]
-    monkeypatch.setattr(update, "create_database_session", lambda key: None)
-    monkeypatch.setattr(update, "create_openai_client", lambda apiKey: None)
-    monkeypatch.setattr(update, "load_active_documents", lambda *_: rows)
-    monkeypatch.setattr(update, "download_pdf", lambda session, url, doc_id: doc_id.encode())
+    services = fake_ingestion_services
+    services.rows.append(METADATA)
     monkeypatch.setattr(parsing, "create_converter", Mock())
     monkeypatch.setattr(parsing, "parse_pdf_bytes", lambda pdf, *, converter: ELEMENTS)
-    monkeypatch.setattr(store_chunks, "load_document_statuses", lambda *_: {row["id"]: "active" for row in rows})
-    monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: {})
-    monkeypatch.setattr(store_chunks, "create_embeddings", lambda client, texts: [[0.1] for _ in texts])
-    save, delete = Mock(), Mock()
-    monkeypatch.setattr(store_chunks, "insert_table_rows", save)
-    monkeypatch.setattr(store_chunks, "delete_table_rows", delete)
-    return rows, save, delete
+    return services.rows, services.save, services.delete
 
 
 def test_update_chunks_skips_unsupported_types_without_failing(pipeline):
@@ -254,15 +169,38 @@ def test_failed_document_is_reported_after_indexing_the_next_one(stage, pipeline
     delete.assert_not_called()
 
 
-def test_partial_conversion_preserves_indexed_chunks_and_reports_parse_failure(pipeline, monkeypatch, capsys):
+@pytest.mark.parametrize("response, message", [
+    (RestApiTimeoutError("No response from the REST API within 30 seconds."), "No response"),
+    (RestApiHTTPError("REST API request failed with HTTP 404."), "HTTP 404"),  # unknown document id
+    (b"", "hash does not match"),
+])
+def test_failed_pdf_download_is_reported_and_keeps_the_index(
+    response, message, fake_ingestion_services, document_row, capsys
+):
+    services = fake_ingestion_services
+    services.rows.append(document_row)
+    services.download.side_effect = [response]
+
+    with pytest.raises(RuntimeError, match="update failed"):
+        update.update_chunks("https://example.test", "database-key")
+
+    output = capsys.readouterr().out
+    assert "could not process 32025R0301_EN" in output and message in output
+    services.save.assert_not_called()
+    services.delete.assert_not_called()
+
+
+def test_partial_conversion_preserves_indexed_chunks_and_reports_parse_failure(
+    pipeline, fake_docling, blank_pdf, monkeypatch, capsys
+):
     _, save, delete = pipeline
     stored = {"previous": {"document_id": METADATA["id"], "text_hash": "old"}}
     monkeypatch.setattr(store_chunks, "load_stored_chunks", lambda *_: stored)
-    monkeypatch.setattr(update, "download_pdf", lambda *_: blank_pdf())
+    monkeypatch.setattr(update, "download_pdf", lambda *_: blank_pdf)
     monkeypatch.setattr(parsing, "create_converter", parser.create_converter)
     monkeypatch.setattr(parsing, "parse_pdf_bytes", parser.parse_pdf_bytes)
-    result = Mock(status=ConversionStatus.PARTIAL_SUCCESS, errors=[Mock(error_message="page 2 failed")])
-    monkeypatch.setattr(parser.DocumentConverter, "convert", Mock(return_value=result))
+    fake_docling.return_value = Mock(
+        status=ConversionStatus.PARTIAL_SUCCESS, errors=[Mock(error_message="page 2 failed")])
 
     with pytest.raises(RuntimeError, match="parse=1"):
         update.update_chunks("https://example.test", "database-key")
@@ -309,23 +247,3 @@ def test_indexing_failure_alone_fails_the_refresh(pipeline):
 
     with pytest.raises(RuntimeError, match="index=1"):
         update.update_chunks("https://example.test", "database-key")
-
-
-def test_local_parser_reuses_one_converter_per_run(monkeypatch, tmp_path):
-    folder = tmp_path / "circular"
-    folder.mkdir()
-    for name in ("first.pdf", "second.pdf"):
-        (folder / name).write_bytes(b"placeholder")
-    monkeypatch.setattr(parsing, "SOURCE_ROOT", tmp_path)
-    monkeypatch.setattr(parsing, "OUTPUT_FOLDER", tmp_path / "parsed")
-    monkeypatch.setattr(parsing, "REPOSITORY_ROOT", tmp_path)
-    factory = Mock(side_effect=[object(), object()])
-    parse = Mock(return_value=ELEMENTS)
-    monkeypatch.setattr(parsing, "create_converter", factory)
-    monkeypatch.setattr(parsing, "parse_pdf", parse)
-
-    parsing.main()
-    parsing.main()
-
-    first, second, third, fourth = [call.kwargs["converter"] for call in parse.call_args_list]
-    assert first is second and third is fourth and first is not third

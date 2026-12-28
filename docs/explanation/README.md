@@ -38,7 +38,7 @@ The [ingestion guide](../../backend/src/compliance_search/ingestion/README.md) a
 |---|---|---|
 | An answer has incorrect citations | [Answer validation](../../backend/src/compliance_search/query/answer/answer_pipeline.py) | [API tests](../../backend/tests/test_ask.py) |
 | The search returns too few matches | [Search and result limit](../../backend/src/compliance_search/query/retrieval/vector_search.py) | [Search tests](../../backend/tests/test_vector_search.py) |
-| Text is already missing before chunking | [PDF parser](../../backend/src/compliance_search/ingestion/parsing/parser.py) | [Heading tests](../../backend/tests/test_docling_parser_headings.py) |
+| Text is already missing before chunking | [PDF parser](../../backend/src/compliance_search/ingestion/parsing/parser.py) | [Heading tests](../../backend/tests/test_headings.py) |
 | An article ends up in the wrong section | [label_sections()](../../backend/src/compliance_search/ingestion/chunking/sections.py), then [article_units()](../../backend/src/compliance_search/ingestion/chunking/units/articles.py) | [Regulation tests](../../backend/tests/test_regulation_chunking.py) |
 | A passage is too long or loses context | [Chunk construction](../../backend/src/compliance_search/ingestion/chunking/chunks.py) | [Chunk trace tests](../../backend/tests/test_chunking_trace.py) |
 | Old passages still appear after a refresh | [selectChunkUpdates() and findStaleChunkIds()](../../backend/src/compliance_search/ingestion/indexing/store_chunks.py) | [Indexing tests](../../backend/tests/test_store_chunks.py) |

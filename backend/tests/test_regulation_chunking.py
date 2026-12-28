@@ -1,3 +1,5 @@
+"""Check regulation boundaries, citations and consolidated versions."""
+
 from collections import Counter
 
 import pytest
@@ -454,3 +456,60 @@ def test_real_consolidated_document(document_id, articles, annexes, depth):
     assert (unit_keys(chunks)["art"], len(annex_keys(chunks))) == (articles, annexes)
     assert max(len(chunk.headings) for chunk in chunks if chunk.unit_type == "article") == depth
     assert find_problems(chunks) == []
+
+
+def test_long_article_preserves_text_and_metadata_up_to_the_next_article():
+    # Unique, unbroken input makes each overlap unambiguous (no whitespace trimming).
+    text = "".join(f"term{i:04d}" for i in range(1300))
+    source = regulation_en([
+        element("Article 1", "section_header"), element("Scope", "section_header"),
+        element(text), element("Article 2", "section_header", page=2),
+        element("Duration", "section_header", page=2), element("One day.", page=2),
+    ])
+    info = metadata("regulation")
+
+    recital, *parts, last = chunk_elements(source, info)
+
+    assert (recital.label, recital.text) == ("Recital 1", "It is necessary.")
+    assert (last.label, last.text) == ("Article 2", "One day.")
+    assert len(parts) >= 3
+    for chunk in [recital, *parts, last]:
+        assert (chunk.document_id, chunk.language) == (info["id"], "EN")
+        page = 2 if chunk is last else 1
+        assert (chunk.page_start, chunk.page_end) == (page, page)
+        assert len(chunk.embedding_text) <= 4000
+
+    rebuilt = parts[0].text
+    for number, chunk in enumerate(parts, 1):
+        assert (chunk.unit_type, chunk.label) == ("article", "Article 1")
+        assert (chunk.chunk_part, chunk.chunk_count) == (number, len(parts))
+        if number > 1:
+            assert chunk.text[:400] == rebuilt[-400:]
+            assert len(chunk.text) > 400
+            rebuilt += chunk.text[400:]
+    assert rebuilt == text
+
+
+def test_each_generated_chunk_is_stored_with_its_own_embedding_and_metadata(
+    fake_chunk_database, fake_embedding_client
+):
+    from compliance_search.ingestion.indexing import store_chunks
+
+    info = metadata("regulation")
+    source = regulation_en([*article(1, "Scope"), *article(2, "Duration")])
+    chunks = chunk_elements(source, info)
+    database = fake_chunk_database(documents={info["id"]: "active"})
+
+    report = store_chunks.update_all_chunks(None, "https://example.invalid", fake_embedding_client, chunks)
+
+    assert [chunk.label for chunk in chunks] == ["Recital 1", "Article 1", "Article 2"]
+    assert report["chunks_stored"] == len(chunks)
+    fake_embedding_client.embeddings.create.assert_called_once()
+    assert fake_embedding_client.embeddings.create.call_args.kwargs["input"] == [
+        chunk.embedding_text for chunk in chunks
+    ]
+    rows = [row for batch in database.saved_batches for row in batch]
+    assert rows == [
+        {**chunk.model_dump(), "embedding_vector": [float(index)]}
+        for index, chunk in enumerate(chunks, 1)
+    ]
