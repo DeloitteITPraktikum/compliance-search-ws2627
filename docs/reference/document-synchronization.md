@@ -1,6 +1,6 @@
 # Automatic document synchronization
 
-Related Jira tickets: DEL-76 and DEL-115.
+Related Jira tickets: DEL-76, DEL-115 and DEL-146.
 
 ## Schedule
 
@@ -15,15 +15,17 @@ document version that was successfully processed.
 The SHA-256 fingerprint includes:
 
 - PDF SHA-256
+- version_date, which citations use as the version
 - CHUNKER_VERSION
-- title
-- family_id
-- version_date
-- language
-- doc_type
 
-Unrelated metadata, including corrected_by, outdated_by
-and last_synced_at, does not affect the fingerprint.
+Other metadata does not affect the fingerprint. If only the title,
+family_id, language or doc_type changes, stored chunks keep the old values
+until the document is processed again. Use `--force` to refresh them.
+
+Each run lists all documents from the document API and saves their metadata.
+The indexer then computes the fingerprint from that metadata and compares it
+with the stored one. Whether a PDF is downloaded again from the document API
+depends on `sha256` alone.
 
 Before downloading a PDF from Supabase, the indexer checks that the
 document has a PDF hash, its fingerprint matches, and the number of stored
@@ -84,8 +86,20 @@ independently. If a batch fails, earlier successful batches remain in the
 database, and the indexer stops processing that document without updating
 its fingerprint or count. The next sync retries documents that still need indexing.
 
+Document status decides what is kept and what search can return:
+
+| Status | PDF | Chunks | Searchable |
+|---|---|---|---|
+| `active` | Kept in sync | Created and updated | Yes |
+| `superseded`, `repealed` | Kept in sync | Existing chunks stay unchanged, none are created | No |
+| `deleted` | Removed | Removed | No |
+
+The database function `match_chunks` returns only chunks of active documents.
+If an outdated document becomes active again, its chunks are searchable at
+once. The indexer reprocesses it only if its fingerprint or chunk count differs.
+
 Even on an otherwise idle run, the indexer removes all chunks for each
-inactive document in one request filtered by `document_id`. If one deletion
+deleted document in one request filtered by `document_id`. If one deletion
 fails, the indexer reports that document and continues with the others.
 
 Document metadata upserts exclude both indexing fields.
@@ -106,6 +120,9 @@ For an existing Supabase database with the original tables, run the missing migr
 1. [Add the document fingerprint](../../db/migrations/20261209170000_add_indexed_fingerprint.sql).
 2. [Extend the chunk unit types](../../db/migrations/20261209170100_extend_chunk_unit_types.sql). The check now accepts guideline paragraphs, MaRisk modules and BAIT/VAIT chapters alongside articles, recitals and annexes.
 3. [Add the expected document chunk count](../../db/migrations/20261212120000_add_indexed_chunk_count.sql). This counts all chunks of one PDF. The separate `chunks.chunk_count` counts parts of one citable unit.
+4. [Search only active documents](../../db/migrations/20261229120000_match_active_chunks.sql). Run this before deploying the job that keeps outdated chunks. Otherwise superseded and repealed rules can appear in answers.
+
+The reduced fingerprint (DEL-146) makes the first refresh parse every supported active document once. Embeddings of unchanged chunks are reused.
 
 Chunker version 5 rejoins words split across PDF lines at soft hyphens. The first refresh reprocesses supported active documents with older fingerprints or missing counts. It regenerates embeddings for all older-version chunks, even when their text is unchanged. Leave existing version values intact so the job can detect them. No schema migration, manual reset or `--force` is needed for this change.
 

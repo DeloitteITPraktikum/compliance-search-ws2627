@@ -42,7 +42,9 @@ def run(*, force=False):
     return sync.update_chunks(URL, "fake-key", "fake-gateway", force=force)
 
 
-@pytest.mark.parametrize("field", [None, "last_synced_at", "corrected_by", "outdated_by"])
+@pytest.mark.parametrize("field", [
+    None, "last_synced_at", "updated_at", "corrected_by", "outdated_by", "title", "family_id", "language",
+])
 def test_unchanged_document_skips_entire_pipeline(pipeline, field):
     metadata, mocks = pipeline
     metadata["indexed_fingerprint"] = sync.document_fingerprint(metadata)
@@ -61,8 +63,7 @@ def test_unchanged_document_skips_entire_pipeline(pipeline, field):
 @pytest.mark.parametrize("changes", [
     {"indexed_fingerprint": None}, {"indexed_fingerprint": "old"},
     {"indexed_chunk_count": None}, {"indexed_chunk_count": 0}, {"indexed_chunk_count": 2},
-    {"title": "New title"}, {"family_id": "new"}, {"language": "DE"},
-    {"version_date": "2026-01-01"}, {"doc_type": "guideline"}, {"sha256": None},
+    {"version_date": "2026-01-01"}, {"sha256": None},
 ])
 def test_changed_or_unverified_document_is_indexed(pipeline, changes):
     metadata, mocks = pipeline
@@ -80,6 +81,13 @@ def test_changed_or_unverified_document_is_indexed(pipeline, changes):
     assert mocks.update_table_fields.call_args.args[-1] == {
         "indexed_fingerprint": sync.document_fingerprint(metadata), "indexed_chunk_count": 1,
     }
+
+
+def test_other_supported_document_type_does_not_require_processing(pipeline):
+    metadata, _ = pipeline
+    metadata["indexed_fingerprint"] = sync.document_fingerprint(metadata)
+    metadata["doc_type"] = "guideline"
+    assert run()["documents_skipped"] == 1
 
 
 @pytest.mark.parametrize("previously_indexed", [False, True])
@@ -117,7 +125,7 @@ def test_only_changed_documents_share_one_converter(pipeline):
     metadata, mocks = pipeline
     metadata["indexed_fingerprint"] = sync.document_fingerprint(metadata)
     mocks.load_active_documents.return_value.extend([
-        dict(metadata, id="SECOND_EN", title="Updated"), dict(metadata, id="THIRD_EN"),
+        dict(metadata, id="SECOND_EN", version_date="2026-01-01"), dict(metadata, id="THIRD_EN"),
     ])
     mocks.load_stored_chunks.return_value["chunk-2"] = {"document_id": "SECOND_EN"}
 
