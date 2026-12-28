@@ -67,8 +67,10 @@ To run one engine, use `npm run test:landing -- --project=chromium`.
 
 1. Only submitting the form in [the search tool](app/search/page.tsx) at
    `/search` runs a search.
-2. The tool sends `{"question":"…"}` to [`POST /ask`](../docs/reference/ask.md).
-   Each question is independent. Earlier answers only live in the open workspace.
+2. The tool sends the question and the ID of the open chat to [`POST /ask`](../docs/reference/ask.md).
+   Each question is independent. The backend saves it with its answer, and the
+   [history](app/search/chat-history.tsx) in the sidebar lists, opens and deletes the
+   user's [saved chats](../docs/reference/ask.md#saved-chats).
 3. Clicking a number opens the [source panel](app/search/source-panel.tsx) with the
    corresponding entry from that answer's citations. It loads the edition and legal
    notice from `GET /documents/{document_id}` and the original PDF from
@@ -79,7 +81,7 @@ To run one engine, use `npm run test:landing -- --project=chromium`.
    page. The [preview test](tests/citation-pdf.spec.ts) uses the German DORA PDF
    from the repository.
 
-[Next.js rewrites](next.config.ts) forward `/ask`, `/auth/*`, and source requests
+[Next.js rewrites](next.config.ts) forward `/ask`, `/auth/*`, `/chats`, and source requests
 to FastAPI. `BACKEND_URL` is the only frontend-specific environment variable
 currently used. Keep `GATEWAY_KEY`, `SUPABASE_API_KEY`, `JWT_SECRET` and admin
 credentials on the backend; do not add them to frontend environment variables.

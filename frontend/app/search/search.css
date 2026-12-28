@@ -382,8 +382,32 @@
  #study .auth-card h1{font-size:24px}
  #research #logout{top:9px;right:13px}
 }
+.chat-history{display:flex;flex-direction:column;flex:1;min-height:0;margin-top:18px;padding-bottom:12px}
+#sidebar .chat-history h2{margin:0;padding:0 12px 6px;color:var(--rail-secondary);font-size:13px;font-weight:550}
+#sidebar .chat-history p{margin:0;padding:0 12px;color:var(--rail-secondary);font-size:13.5px}
+.chat-history ul{flex:1;min-height:0;margin:0;padding:0;overflow-y:auto;list-style:none;scrollbar-width:thin}
+.chat-history li{display:flex;align-items:center;border-radius:var(--round)}
+.chat-history li:hover{background:var(--rail-hover)}
+.chat-history li.active{background:var(--rail-selected)}
+#sidebar .open-chat{display:block;flex:1;min-width:0;padding:9px 4px 9px 12px;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+#sidebar .open-chat[aria-busy=true]{opacity:.55}
+#sidebar .open-chat:focus-visible{outline-offset:-2px}
+#sidebar .delete-chat{flex:none;width:32px;height:32px;color:var(--rail-secondary);font-size:18px}
+#sidebar .delete-chat:disabled{opacity:.4}
+/* The padding sits on the inner div, so a click on the dialog itself is always a click beside the card. */
+.delete-dialog{width:min(420px,calc(100vw - 32px));margin:auto;padding:0;border:1px solid var(--rail-line);border-radius:16px;background:#fdfff9;color:var(--rail-text);box-shadow:0 18px 50px #0f2f2540}
+.delete-dialog::backdrop{background:#0f2f2573}
+.delete-dialog>div{padding:24px}
+#sidebar .delete-dialog h2{padding:0 0 8px;color:inherit;font-size:19px}
+#sidebar .delete-dialog p{padding:0;font-size:14.5px;line-height:1.5}
+#sidebar .delete-dialog .delete-name{margin-top:12px;overflow:hidden;color:inherit;font-weight:550;text-overflow:ellipsis;white-space:nowrap}
+.delete-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+#sidebar .delete-actions button{min-height:42px;padding:0 16px;border:1px solid var(--rail-line)}
+#sidebar .delete-actions .confirm-delete{border-color:#982a21;background:#982a21;color:#fff}
+#sidebar .delete-actions .confirm-delete:hover{background:#7f2019}
+#research #open-history{display:none}
 @media(min-width:680px){
-  .compact :is(.product-name,.side-item span){display:none}
+  .compact :is(.product-name,.side-item span,.chat-history){display:none}
 }
 @media(min-width:680px) and (max-width:1079px) {
   #study[data-evidence] #desk-slot {display:none}
@@ -392,6 +416,8 @@
   #study[data-evidence] #research {visibility:hidden}
   #study #evidence-panel {position:absolute;inset:0 0 0 auto;z-index:3;width:100%}
   #study #chat-bar{width:100%}
+  #research #open-history{display:inline-flex}
+  #study[data-history] #desk-slot{display:block;position:absolute;inset:0;z-index:4;background:#0f2f2559}
   #study .chat-info span {visibility:hidden}
   #study[data-space=search] #mobile-new {display:none}
   #study[data-space=search] #question {font-size:16px}

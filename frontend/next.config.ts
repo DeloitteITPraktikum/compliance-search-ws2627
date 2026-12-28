@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     const backend = BACKEND_URL.replace(/\/$/, "");
-    return ["/ask", "/auth/:path*", "/documents/:id", "/documents/:id/file"].map((source) => ({
+    return ["/ask", "/auth/:path*", "/chats", "/chats/:id", "/documents/:id", "/documents/:id/file"].map((source) => ({
       source,
       destination: backend + source,
     }));

@@ -262,6 +262,7 @@ test("the selected German example survives sign-in and citations work after subm
     quote: "innerhalb einer Institutsgruppe",
   };
   await page.route("**/auth/login", (route) => route.fulfill({ json: { access_token: "test-token" } }));
+  await page.route("**/chats", (route) => route.fulfill({ json: [] }));
   await page.route("**/ask", (route) => {
     expect(route.request().headers().authorization).toBe("Bearer test-token");
     questions.push(route.request().postDataJSON().question);
