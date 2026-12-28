@@ -1,4 +1,4 @@
-"""Heading rescue and letter-spacing repair of the Docling parser (parsing/headings.py)."""
+"""Tests for parsing/headings.py: rescued page-header headings and letter-spaced headings."""
 import pytest
 
 from compliance_search.ingestion.parsing import headings
@@ -11,15 +11,23 @@ from compliance_search.ingestion.parsing import headings
     ("▼M9 CHAPTER IV", True), ("►B ANNEX II", True), ("S e c t i o n 1", True),
     ("02023R1114 — EN — 09.01.2024 — 001.003 — 13", False), ("PART ONE of this Regulation", False),
 ])
-def test_structural_heading(text, rescued):
+def test_only_structural_headings_are_recognized(text, rescued):
     assert bool(headings.STRUCTURAL_HEADING.match(headings.heading_text(text))) is rescued
 
 
-# Does a letter-spaced heading get its word gaps back from the words of the page?
-def test_respace_letter_spaced(monkeypatch):
-    words = {5: ["▼M17", "Section", "1", "General", "principles", "Article", "111"]}
-    monkeypatch.setattr(headings, "PdfReader", lambda path: None)
-    monkeypatch.setattr(headings, "layout_words", lambda reader, page: words[page])
+def test_rescued_heading_is_placed_above_the_text_of_its_page():
+    elements = [{"text": "Article 1", "page": 1, "bbox": {"t": 700.0}},
+                {"text": "Annex text", "page": 2, "bbox": {"t": 700.0}},
+                {"text": "Next page", "page": 3, "bbox": {"t": 700.0}}]
+    heading = {"text": "ANNEX II", "page": 2, "bbox": {"t": 820.0}}
+
+    result = headings.insert_rescued(elements, [heading])
+
+    assert [element["text"] for element in result] == ["Article 1", "ANNEX II", "Annex text", "Next page"]
+
+
+def test_letter_spaced_headings_get_their_word_gaps_back(fake_page_words):
+    fake_page_words[5] = ["▼M17", "Section", "1", "General", "principles", "Article", "111"]
     elements = [{"label": "section_header", "page": 5, "text": "S e c t i o n 1"},
                 {"label": "section_header", "page": 5, "text": "G e n e r a l p r i n c i p l e s"},
                 {"label": "text", "page": 5, "text": "1 2 3 4 5 6"},
