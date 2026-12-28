@@ -267,7 +267,6 @@ This inventory omits generated output, virtual environments, secrets and the map
 <summary>evals · 7 files</summary>
 
 - [evals/gold](../../evals/gold) — [.gitkeep](../../evals/gold/.gitkeep)
-- [evals/history](../../evals/history) — [.gitkeep](../../evals/history/.gitkeep)
 - [evals/student_kit](../../evals/student_kit) — [README.md](../../evals/student_kit/README.md), [grade.py](../../evals/student_kit/grade.py), [keys.py](../../evals/student_kit/keys.py), [metrics.py](../../evals/student_kit/metrics.py), [sample.jsonl](../../evals/student_kit/sample.jsonl)
 
 </details>
