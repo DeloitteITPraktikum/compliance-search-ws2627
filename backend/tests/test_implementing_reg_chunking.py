@@ -1,3 +1,5 @@
+"""Check implementing regulations, including annexes, tables and chunk limits."""
+
 from collections import Counter
 
 import pytest
@@ -406,3 +408,17 @@ def test_real_pillar3_document():
     assert {"tpl:EU-OV1", "tpl:EU-KM1", "tpl:EU-CVA1", "tpl:EU-CAE1"} <= templates
     assert {key for key in keys(chunks) if key.startswith("annex:")} == {"annex:I", "annex:II"}
     assert find_problems(chunks) == []
+
+
+def test_adjacent_recitals_keep_separate_text_and_pages():
+    source = document(recitals=[
+        element("First reason.", "list_item", 1, "(1)"),
+        element("Second reason.", "list_item", 2, "(2)"),
+    ])
+
+    chunks = chunk_elements(source, METADATA)
+
+    assert [(c.label, c.text, c.page_start, c.page_end) for c in chunks] == [
+        ("Recital 1", "First reason.", 1, 1),
+        ("Recital 2", "Second reason.", 2, 2),
+    ]

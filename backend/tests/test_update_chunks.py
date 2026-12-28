@@ -1,3 +1,5 @@
+"""Verify incremental chunk updates and document fingerprints."""
+
 import hashlib
 from types import SimpleNamespace
 from unittest.mock import Mock
