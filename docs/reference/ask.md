@@ -119,7 +119,8 @@ to the Supabase project can read the stored questions.
 
 ## Source links
 
-When a reader opens a citation, the UI calls two read-only FastAPI routes.
+When a reader opens a citation, the UI calls two read-only FastAPI routes. Both need the same
+Bearer token as `POST /ask` and return `401` without it.
 Both read the copy that the [document sync](document-synchronization.md) keeps in Supabase:
 metadata from the `documents` table and PDFs from the `documents` storage bucket. They need
 `SUPABASE_API_KEY` and never call the external document service. A change by the publisher
@@ -128,7 +129,7 @@ therefore appears after the next sync.
 | Route | Result |
 |---|---|
 | `GET /documents/{document_id}` | `id`, `title`, `version_date`, `attribution` and `binding_note` from the cited edition |
-| `GET /documents/{document_id}/file` | Original PDF bytes as `application/pdf`. Append `#page=46` in the browser to jump to a page. |
+| `GET /documents/{document_id}/file` | Original PDF bytes as `application/pdf`. The UI loads it with the token and opens it as a local blob URL, with `#page=46` to jump to a page. |
 
 The UI compares the ID and version date with the citation before displaying the
 [original legal notice](../../handbook/05-corpus.md#the-legal-notice) and the PDF.

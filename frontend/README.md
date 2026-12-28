@@ -74,7 +74,8 @@ To run one engine, use `npm run test:landing -- --project=chromium`.
 3. Clicking a number opens the [source panel](app/search/source-panel.tsx) with the
    corresponding entry from that answer's citations. It loads the edition and legal
    notice from `GET /documents/{document_id}` and the original PDF from
-   `GET /documents/{document_id}/file`.
+   `GET /documents/{document_id}/file`. Both requests carry the access token. Links cannot
+   send it, so the preview and the PDF link share one download as a blob URL.
 4. The [PDF preview](app/search/citation-pdf.tsx) uses React-PDF and PDF.js to
    find the quote on the passage's pages and center it. Scrolling away reveals a return button.
    If the text cannot be matched, the button returns to the middle of the cited

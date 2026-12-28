@@ -649,6 +649,8 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
             german={german}
             select={(index) => setSelection({ reply: selection.reply, index })}
             close={() => setSelection(null)}
+            accessToken={accessToken}
+            expireSession={expireSession}
           />
         )}
       </div>

@@ -113,7 +113,7 @@ def load_source(session: requests.Session, supabase_url: str, document_id: str) 
     return SourceMetadata.model_validate(rows[0])
 
 
-@app.get("/documents/{document_id}")
+@app.get("/documents/{document_id}", dependencies=[Depends(get_current_user)])
 def source(document_id: DocumentId) -> SourceMetadata:
     with database_session() as (session, supabase_url):
         return load_source(session, supabase_url, document_id)
@@ -121,6 +121,7 @@ def source(document_id: DocumentId) -> SourceMetadata:
 
 @app.get(
     "/documents/{document_id}/file",
+    dependencies=[Depends(get_current_user)],
     response_class=Response,
     responses={200: {"content": {"application/pdf": {}}}},
 )

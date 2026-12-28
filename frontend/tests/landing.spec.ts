@@ -303,7 +303,7 @@ test("the selected German example survives sign-in and citations work after subm
   await expect(page.locator("#wording mark")).toHaveText(source.quote);
   await expect(page.locator("#evidence-panel .pdf")).toHaveAttribute(
     "href",
-    "/documents/example/file#page=30",
+    /^blob:.*#page=30$/,
   );
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Übersicht" }).click();

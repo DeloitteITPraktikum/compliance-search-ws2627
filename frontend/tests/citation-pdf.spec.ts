@@ -16,17 +16,19 @@ const citation = {
 /** Ask a question with simulated citations and open the first one. */
 async function openCitation(page: Page, citations: (typeof citation)[]) {
   await page.route("**/ask", (route) => route.fulfill({ json: { answer: "TLPT [1]", citations } }));
-  await page.route("**/documents/" + id, (route) =>
-    route.fulfill({
+  await page.route("**/documents/" + id, (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer test-token");
+    return route.fulfill({
       json: { id, version_date: version, title: "DORA", attribution: "EUR-Lex", binding_note: "" },
-    }),
-  );
-  await page.route("**/documents/" + id + "/file", (route) =>
-    route.fulfill({
+    });
+  });
+  await page.route("**/documents/" + id + "/file", (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer test-token");
+    return route.fulfill({
       path: "../docs/analysis/unlabled-pdfs/regulation/32022R2554_DE.pdf",
       contentType: "application/pdf",
-    }),
-  );
+    });
+  });
   await signedIn(page);
   await page.goto("/search?lang=de");
   await page.locator("#question").fill("Wie oft?");
@@ -70,5 +72,22 @@ test("a quote on a later page of its passage opens on that page", async ({ page 
 
   const quote = page.getByRole("region", { name: "DORA" }).getByText("von TLPT erweiterte", { exact: true });
   await expect(quote).toBeInViewport({ timeout: 10000 });
-  await expect(page.getByRole("link", { name: "PDF öffnen" })).toHaveAttribute("href", /#page=46$/);
+  await expect(page.getByRole("link", { name: "PDF öffnen" })).toHaveAttribute("href", /^blob:.*#page=46$/);
+});
+
+test("the PDF link opens the loaded document in a new tab", async ({ page, context }) => {
+  await openCitation(page, [citation]);
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "PDF öffnen" }).click();
+  await expect(await opened).toHaveURL(/^blob:.*#page=46$/);
+});
+
+test("an expired session while opening a source asks for a new login", async ({ page }) => {
+  await openCitation(page, [citation]);
+  await expect(page.getByRole("link", { name: "PDF öffnen" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.route("**/documents/" + id, (route) => route.fulfill({ status: 401, json: {} }));
+  await page.locator(".cite").click();
+  await expect(page.getByText("Deine Sitzung ist abgelaufen")).toBeVisible();
+  await expect(page.locator(".turn")).toHaveCount(0);
 });

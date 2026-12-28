@@ -39,59 +39,73 @@ def supabase(monkeypatch):
     return Mock(row=row, pdf=pdf)
 
 
-def test_source_exposes_original_notice_and_version(supabase):
-    response = TestClient(app).get(DOCUMENT)
+@pytest.fixture
+def client(auth_headers):
+    return TestClient(app, headers=auth_headers)
+
+
+@pytest.mark.parametrize("suffix", ["", "/file"])
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer not-a-real-token"}])
+def test_documents_need_a_login(supabase, auth_headers, headers, suffix):
+    response = TestClient(app, headers=headers).get(DOCUMENT + suffix)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated."}
+
+
+def test_source_exposes_original_notice_and_version(client, supabase):
+    response = client.get(DOCUMENT)
 
     assert response.status_code == 200
     assert response.json() == METADATA
 
 
-def test_pdf_passes_through_unchanged(supabase):
-    response = TestClient(app).get(DOCUMENT + "/file")
+def test_pdf_passes_through_unchanged(client, supabase):
+    response = client.get(DOCUMENT + "/file")
 
     assert response.headers["content-type"] == "application/pdf"
     assert response.content == supabase.pdf.content
 
 
-def test_non_pdf_content_is_not_served_as_a_document(supabase):
+def test_non_pdf_content_is_not_served_as_a_document(client, supabase):
     supabase.pdf.content = b"error page"
 
-    response = TestClient(app).get(DOCUMENT + "/file")
+    response = client.get(DOCUMENT + "/file")
 
     assert response.status_code == 502
 
 
 @pytest.mark.parametrize("suffix", ["", "/file"])
 @pytest.mark.parametrize(("rows", "expected"), [([], 404), ([dict(METADATA, status="deleted")], 410)])
-def test_unknown_and_deleted_documents(supabase, rows, expected, suffix):
+def test_unknown_and_deleted_documents(client, supabase, rows, expected, suffix):
     supabase.row.json.return_value = rows
 
-    response = TestClient(app).get(DOCUMENT + suffix)
+    response = client.get(DOCUMENT + suffix)
 
     assert response.status_code == expected
 
 
 @pytest.mark.parametrize("status", [400, 403, 404])
-def test_storage_failure_hides_details(supabase, status):
+def test_storage_failure_hides_details(client, supabase, status):
     supabase.pdf.status_code = status
     supabase.pdf.raise_for_status.side_effect = requests.HTTPError("private details")
 
-    response = TestClient(app).get(DOCUMENT + "/file")
+    response = client.get(DOCUMENT + "/file")
 
     assert response.status_code == 502
     assert "private details" not in response.text
 
 
-def test_missing_key_is_reported_as_not_configured(supabase, monkeypatch):
+def test_missing_key_is_reported_as_not_configured(client, supabase, monkeypatch):
     monkeypatch.delenv("SUPABASE_API_KEY")
 
-    response = TestClient(app).get(DOCUMENT)
+    response = client.get(DOCUMENT)
 
     assert response.status_code == 503
 
 
 @pytest.mark.parametrize("suffix", ["", "/file"])
-def test_invalid_document_id_never_reaches_supabase(supabase, suffix):
-    response = TestClient(app).get("/documents/invalid%3Fid" + suffix)
+def test_invalid_document_id_never_reaches_supabase(client, supabase, suffix):
+    response = client.get("/documents/invalid%3Fid" + suffix)
 
     assert response.status_code == 422
