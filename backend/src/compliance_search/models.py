@@ -2,12 +2,15 @@
 
 - AskRequest, Citation, RetrievedPassage, AskResponse: request and response of
   POST /ask. Citations use the passage's inclusive PDF page range.
+- ChatSummary, ChatTurn, Chat: the saved chats of a user (see chats/).
 - LoginRequest, TokenResponse, UserPublic and the user request models: login and
   user management (see auth/). None of them carries a password hash.
 - Chunk: one citable unit as stored in the Supabase table ``chunks``. The
   ingestion pipeline writes it, the query side reads it.
 """
+from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, StringConstraints, computed_field
 
@@ -18,6 +21,8 @@ Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)
 
 class AskRequest(BaseModel):
     question: Question
+    # The client picks a new UUID per chat. Without one the question is not saved.
+    chat_id: UUID | None = None
 
 
 # Usernames are stored lowercase, so "Anna" and "anna" are the same account.
@@ -100,6 +105,27 @@ class AskResponse(BaseModel):
     answer: str
     citations: list[Citation]
     retrieved: list[RetrievedPassage] = []  # the top 10 passages, best first
+
+
+class ChatSummary(BaseModel):
+    """One entry of the chat list."""
+
+    id: UUID
+    title: str  # the first question, shortened by the database
+    updated_at: datetime
+
+
+class ChatTurn(BaseModel):
+    question: str
+    response: AskResponse
+
+
+class Chat(BaseModel):
+    """A saved chat with all its turns, oldest first."""
+
+    id: UUID
+    title: str
+    turns: list[ChatTurn]
 
 
 # The kinds of citable units a document is cut into. Each article, recital,

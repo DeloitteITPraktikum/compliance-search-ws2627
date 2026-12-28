@@ -40,6 +40,7 @@ curl -X POST http://localhost:8000/ask -H 'content-type: application/json' \
 | Field | Type | Meaning |
 |---|---|---|
 | `question` | string, required | The question. Leading and trailing whitespace is removed. Must not be empty |
+| `chat_id` | UUID, optional | The chat to [save](#saved-chats) the question and answer to. Without it nothing is saved |
 
 ## Response
 
@@ -89,8 +90,32 @@ Errors use FastAPI's default format: a JSON object with a `detail` field.
 | Status | When | Body |
 |---|---|---|
 | `401` | No Bearer token, or the token is invalid, expired, or belongs to a deleted user | `{"detail": "Not authenticated."}` |
-| `422` | `question` is missing, empty, only whitespace or not a string, or the body is not valid JSON | `{"detail": [{"type": "missing", "loc": ["body", "question"], "msg": "Field required", ...}]}` |
+| `422` | `question` is missing, empty, only whitespace or not a string, `chat_id` is not a UUID, or the body is not valid JSON | `{"detail": [{"type": "missing", "loc": ["body", "question"], "msg": "Field required", ...}]}` |
 | `500` | An unexpected error inside the app. The details go to the server log | `{"detail": "Internal server error"}` |
+
+## Saved chats
+
+The frontend picks a new UUID for each chat and sends it as `chat_id` with every question.
+The first question creates the chat and becomes its title. Saving does not change the answer:
+each question is still answered independently. The grader sends no `chat_id`, so its runs leave no chats behind.
+
+The response header `X-Chat-Saved` is `true` or `false` when a `chat_id` was sent. If saving fails,
+the answer is still returned and the error goes to the server log. This also happens if the chat
+belongs to another user.
+
+These routes need the same Bearer token as `POST /ask` and only reach the caller's own chats:
+
+| Route | Result |
+|---|---|
+| `GET /chats` | `id`, `title` and `updated_at` of each chat, the most recently used first |
+| `GET /chats/{chat_id}` | `id`, `title` and `turns`, oldest first. Each turn has the `question` and the full `response` of `POST /ask` |
+| `DELETE /chats/{chat_id}` | Deletes the chat permanently and returns `204` |
+
+An unknown chat and a chat of another user both return `404`, also for admins. Deleting a user deletes
+their chats. The [chat store](../../backend/src/compliance_search/chats/chat_store.py) reads and writes the
+tables from the [chats migration](../../db/migrations/20261228140000_create_chats.sql). Each row in `chat_turns` has
+the ID `<chat_id>#<number>`, counted from 1 in each chat. Anyone with direct access
+to the Supabase project can read the stored questions.
 
 ## Source links
 

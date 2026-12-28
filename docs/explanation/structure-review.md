@@ -60,12 +60,19 @@ The first function in each ingestion stage is the entry point for the nightly jo
 | File | What it does |
 |---|---|
 | [app.py](../../backend/src/compliance_search/api/app.py) | Accepts POST /ask and sends validated questions to the answer pipeline. |
+| [chat_routes.py](../../backend/src/compliance_search/api/chat_routes.py) | Lists, opens and deletes the saved chats of the logged-in user. |
 
 ### [compliance_search](../../backend/src/compliance_search)
 
 | File | What it does |
 |---|---|
 | [models.py](../../backend/src/compliance_search/models.py) | Defines the request, response, citation and shared Chunk data models. |
+
+### [chats](../../backend/src/compliance_search/chats)
+
+| File | What it does |
+|---|---|
+| [chat_store.py](../../backend/src/compliance_search/chats/chat_store.py) | Reads and writes the saved chats in Supabase. |
 
 ### [query/answer](../../backend/src/compliance_search/query/answer)
 
