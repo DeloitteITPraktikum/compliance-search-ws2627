@@ -1,9 +1,9 @@
 name: Evaluate compliance search
 
 # Grades your app on the sample questions with the team key CI_GATEWAY_KEY.
-# Start it by hand: Actions tab, "evaluate", "Run workflow", then pick main or
+# Start it by hand: Actions tab, "Evaluate compliance search", "Run workflow", then pick main or
 # the branch of a pull request. From a terminal:
-#   gh workflow run evaluate.yml --ref <branch>
+#   gh workflow run evaluate_compliance_search.yml --ref <branch>
 on:
   workflow_dispatch:
 
@@ -16,6 +16,9 @@ jobs:
       # Die App verwendet GATEWAY_KEY und SUPABASE_API_KEY für Antworten und Datenbankzugriff.
       GATEWAY_KEY: ${{ secrets.CI_GATEWAY_KEY }}
       SUPABASE_API_KEY: ${{ secrets.SUPABASE_API_KEY }}
+      # Eigener Account des Graders für den Login vor POST /ask.
+      GRADER_USERNAME: ${{ secrets.GRADER_USERNAME }}
+      GRADER_PASSWORD: ${{ secrets.GRADER_PASSWORD }}
       SUPABASE_URL: https://lnzvigpjsxzxdlndesdb.supabase.co
       DOCS_URL: https://tud-docs.pgoell.com
       GATEWAY_URL: https://tud-llm.pgoell.com/v1
@@ -36,6 +39,13 @@ jobs:
             echo "::error::SUPABASE_API_KEY is not configured"
             exit 1
           fi
+          if [[ -z "${GRADER_USERNAME:-}" || -z "${GRADER_PASSWORD:-}" ]]; then
+            echo "::error::GRADER_USERNAME or GRADER_PASSWORD is not configured"
+            exit 1
+          fi
+
+          # Die App signiert damit die Login-Tokens. Ein Zufallswert pro Lauf genügt.
+          export JWT_SECRET="$(openssl rand -hex 32)"
 
           uv sync --project backend
           backend/.venv/bin/python -m uvicorn compliance_search.api.app:app --host 127.0.0.1 --port 8000 > app.log 2>&1 &
@@ -51,9 +61,9 @@ jobs:
           done
           echo "app did not answer on port 8000 within 2 minutes" && exit 1
 
-      # Die lokale App gegen die 20 Beispielfragen bewerten und einen Report erzeugen.
+      # Die lokale App gegen die 20 Beispielfragen bewerten und jeden Lauf in Supabase speichern (--save).
       - name: Grade the sample questions
-        run: uv run --project backend --python 3.12 evals/student_kit/grade.py --url http://localhost:8000 --judge-model gpt-6-luna --out report.json
+        run: uv run --project backend --python 3.12 evals/grade_authenticated.py --url http://localhost:8000 --judge-model gpt-6-luna --out report.json --save
 
       # Report auch bei Fehlern als Artifact speichern.
       - uses: actions/upload-artifact@v4
