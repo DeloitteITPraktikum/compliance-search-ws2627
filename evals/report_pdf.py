@@ -149,11 +149,11 @@ class ReportPdf(FPDF):
                     row.cell(printable(text), style=FontFace(emphasis="BOLD", color=RED) if weak else None)
 
 
-def build_report_pdf(report, title, created_at, target):
-    """Return the PDF bytes. `created_at` is a datetime with a time zone, `target` is lokal or web."""
+def build_report_pdf(report, title, created_at):
+    """Return the PDF bytes. `created_at` is a datetime with a time zone."""
     problems = [(item, reasons) for item in report["items"] if (reasons := problems_of(item))]
     pdf = ReportPdf(title)
-    _add_header(pdf, report, title, created_at, target)
+    _add_header(pdf, report, title, created_at)
     _add_tiles(pdf, report, len(problems))
     _add_config(pdf, report["backend_config"])
     _add_levels(pdf, report["by_level"])
@@ -162,7 +162,7 @@ def build_report_pdf(report, title, created_at, target):
     return bytes(pdf.output())
 
 
-def _add_header(pdf, report, title, created_at, target):
+def _add_header(pdf, report, title, created_at):
     pdf.write_text(title, size=20, bold=True, color=ACCENT)
     pdf.ln(1)
     offset = created_at.strftime("%z")
@@ -171,10 +171,7 @@ def _add_header(pdf, report, title, created_at, target):
         size=10, bold=True,
     )
     pdf.ln(0.5)
-    pdf.write_text(
-        f"Ziel: {target}  ·  Judge: {report['judge']}",
-        size=8.5, color=MUTED,
-    )
+    pdf.write_text(f"Judge: {report['judge']}", size=8.5, color=MUTED)
     pdf.ln(5)
 
 

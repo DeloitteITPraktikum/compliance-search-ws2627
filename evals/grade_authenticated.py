@@ -212,8 +212,7 @@ def main():
     if args.save and not database.supabaseApiKey:
         raise RuntimeError("--save needs SUPABASE_API_KEY.")
     started_at = datetime.now().astimezone()
-    target = target_of(args.url)
-    out = args.out or GRADER_REPORTS_FOLDER / f"{started_at:%Y%m%d-%H%M%S}-{target}.json"
+    out = args.out or GRADER_REPORTS_FOLDER / f"{started_at:%Y%m%d-%H%M%S}-{target_of(args.url)}.json"
     report = run(args.url, args.gold, args.judge_model)
     print(table(report))
     print(f"judge: {report['judge']} (scale 0 to 2)")
@@ -227,7 +226,7 @@ def main():
     run_id = save_run(report, database) if args.save else None
     if run_id:
         print(f"saved: {run_id}")
-    pdf = build_report_pdf(report, run_id or "Lokaler Grader-Lauf", started_at, target)
+    pdf = build_report_pdf(report, run_id or "Lokaler Grader-Lauf", started_at)
     out.with_suffix(".pdf").write_bytes(pdf)
     print(f"pdf: {out.with_suffix('.pdf')}")
     if run_id:
