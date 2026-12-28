@@ -36,18 +36,21 @@ uv run --project ../backend --env-file .env ../evals/grade_authenticated.py --ur
 The CLI also supports `--gold` to select another JSONL question catalog and
 `--judge-model` to select the judge model. By default it reads
 `evals/student_kit/sample.jsonl` and uses the same metrics as `student_kit/grade.py`.
-The report also holds `backend_config`.
+The report also holds `backend_config` and `grader`: `student_kit` or `gold` by the folder
+of the question file, `eigene Fragen` for a file from anywhere else.
 
 ## Where runs are stored
 
 | Run | Stored in |
 |---|---|
-| Local | A new file in `out/grader/` at the repository root, for example `20261228-191500-lokal.json`. Git ignores the folder. `--out` names another file |
-| GitHub workflow [`evaluate_compliance_search.yml`](../.github/workflows/evaluate_compliance_search.yml) | Always in the Supabase table `evaluation_runs` (the workflow sets `--save`), plus the report as a workflow artifact |
+| Local | A new JSON file and a PDF with the same name in `out/grader/` at the repository root, for example `20261228-191500-lokal.json`. Git ignores the folder. `--out` names another JSON file |
+| GitHub workflow [`evaluate_compliance_search.yml`](../.github/workflows/evaluate_compliance_search.yml) | Always in the Supabase table `evaluation_runs` and the PDF in the bucket `evaluation_reports` (the workflow sets `--save`), plus both files as a workflow artifact |
 
 The workflow needs the repository secrets `GRADER_USERNAME` and `GRADER_PASSWORD`.
-Apply the [migration](../db/migrations/20261228120000_create_evaluation_runs.sql)
-once before the first run. Each row holds:
+Before the first run, apply the migrations for the
+[table](../db/migrations/20261228120000_create_evaluation_runs.sql) and the
+[bucket](../db/migrations/20261228130000_create_evaluation_reports_bucket.sql) once.
+Each row holds:
 
 | Column | Content |
 |---|---|
@@ -60,7 +63,19 @@ The config comes from the checkout that runs the grader, not from the graded
 backend. When you grade Render, check out the deployed commit first. For a local
 backend, restart it after changing the config.
 
-Compare runs in the Supabase SQL editor:
+### The PDF
+
+[`report_pdf.py`](./report_pdf.py) lays out the PDF: total scores, the main config
+values, scores per level and per question, then the details of every question that
+needs a look. `PROBLEM_RULES` in that file decides which questions these are.
+
+`GraderReport#0001` is stored as `GraderReport-0001.pdf`, because a `#` cuts off
+the rest of a URL. The bucket is private: open the files in the Supabase dashboard
+under Storage.
+
+### Compare runs
+
+Run this in the Supabase SQL editor:
 
 ```sql
 select id, created_at, target,
