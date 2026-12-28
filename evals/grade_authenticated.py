@@ -27,12 +27,10 @@ from student_kit.keys import fetch_documents, key_of
 from student_kit.metrics import STRETCH, grade_item, judge, mean_scores, post_json, table
 
 from compliance_search import backend_config
+from compliance_search.backend_config import EVALUATION_REPORTS_BUCKET, EVALUATION_RUNS_TABLE
 from compliance_search.clients.clients_config import load_database_api_settings
 from compliance_search.clients.rest.database_api import create_database_session, insert_table_row, upload_pdf
 from compliance_search.local_output_config import GRADER_REPORTS_FOLDER
-
-EVALUATION_RUNS_TABLE = "evaluation_runs"
-EVALUATION_REPORTS_BUCKET = "evaluation_reports"
 
 
 def authenticate(url, username=None, password=None):
