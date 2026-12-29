@@ -1,15 +1,16 @@
 """Tests for login, own profile, password change and admin user management over HTTP."""
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
 from compliance_search.api.app import app
-from compliance_search.auth.passwords import hash_password
+from compliance_search.auth.passwords import hash_password, verify_password
+from compliance_search.auth.tokens import create_access_token, decode_access_token
 from compliance_search.auth.user_store import StoredUser
+from compliance_search.clients.rest.general_rest_api import RestApiTimeoutError
 
-
-@pytest.fixture(autouse=True)
-def jwt_secret(monkeypatch):
-    monkeypatch.setenv("JWT_SECRET", "test-secret-with-at-least-32-bytes!!")
+pytestmark = pytest.mark.usefixtures("auth_settings")
 
 
 @pytest.fixture
@@ -30,11 +31,15 @@ def login(client, username, password):
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-def test_login_returns_a_token_and_the_public_profile(client, seeded):
+def test_login_returns_a_token_and_the_public_profile(client, seeded, caplog):
+    caplog.set_level(logging.DEBUG)
+
     response = client.post("/auth/login", json={"username": "anna", "password": "anna-pass-1"})
 
     body = response.json()
     assert response.status_code == 200
+    assert decode_access_token(body["access_token"]) == "anna"
+    assert "anna-pass-1" not in response.text + caplog.text
     assert body["token_type"] == "bearer"
     assert body["user"] == {"username": "anna", "display_name": "Anna", "role": "user"}
     assert "password_hash" not in response.text
@@ -46,12 +51,63 @@ def test_login_username_is_case_insensitive(client, seeded):
     assert response.status_code == 200
 
 
-def test_wrong_password_and_unknown_user_give_the_same_answer(client, seeded):
+def test_wrong_password_and_unknown_user_give_the_same_answer(client, seeded, caplog):
+    caplog.set_level(logging.DEBUG)
+
     wrong_password = client.post("/auth/login", json={"username": "anna", "password": "nope-nope-nope"})
     unknown_user = client.post("/auth/login", json={"username": "ghost", "password": "nope-nope-nope"})
 
     assert wrong_password.status_code == unknown_user.status_code == 401
-    assert wrong_password.json() == unknown_user.json()
+    assert wrong_password.json() == unknown_user.json() == {"detail": "Wrong username or password."}
+    assert "nope-nope-nope" not in caplog.text
+
+
+@pytest.mark.parametrize("payload", [
+    {},
+    {"username": "anna"},
+    {"password": "test-password"},
+    {"username": "  ", "password": "test-password"},
+    {"username": "anna", "password": None},
+    {"username": "anna", "password": 123},
+])
+def test_invalid_login_input_is_rejected_before_database_lookup(client, fake_users_api, payload):
+    response = client.post("/auth/login", json=payload)
+
+    assert response.status_code == 422
+    assert "access_token" not in response.json()
+    fake_users_api.search_table_rows.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["expired", "invalid_signature"])
+def test_me_rejects_invalid_tokens_before_database_lookup(client, fake_users_api, monkeypatch, reason):
+    if reason == "expired":
+        monkeypatch.setenv("JWT_EXPIRE_MINUTES", "-1")
+    token = create_access_token("anna")
+    if reason == "invalid_signature":
+        monkeypatch.setenv("JWT_SECRET", "different-test-secret-with-at-least-32-bytes")
+
+    response = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    fake_users_api.search_table_rows.assert_not_called()
+
+
+@pytest.mark.parametrize("path", ["/auth/login", "/auth/me"])
+def test_database_timeout_denies_access_with_generic_error(fake_users_api, path, caplog):
+    caplog.set_level(logging.DEBUG)
+    fake_users_api.search_table_rows.side_effect = RestApiTimeoutError("users lookup timed out")
+    client = TestClient(app, raise_server_exceptions=False)
+
+    if path == "/auth/login":
+        response = client.post(path, json={"username": "anna", "password": "anna-pass-1"})
+    else:
+        response = client.get(path, headers={"Authorization": f"Bearer {create_access_token('anna')}"})
+
+    fake_users_api.search_table_rows.assert_called_once()
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
+    assert "anna-pass-1" not in caplog.text
 
 
 def test_me_returns_the_logged_in_user(client, seeded):
@@ -71,7 +127,8 @@ def test_token_of_a_deleted_user_stops_working(client, seeded):
     assert client.get("/auth/me", headers=headers).status_code == 401
 
 
-def test_user_changes_own_password(client, seeded):
+def test_user_changes_own_password(client, seeded, caplog):
+    caplog.set_level(logging.DEBUG)
     headers = login(client, "anna", "anna-pass-1")
 
     response = client.post(
@@ -81,6 +138,11 @@ def test_user_changes_own_password(client, seeded):
     )
 
     assert response.status_code == 204
+    stored = seeded["anna"].password_hash
+    assert "anna-pass-2" not in stored
+    assert verify_password("anna-pass-2", stored)
+    for password in ("anna-pass-1", "anna-pass-2"):
+        assert password not in response.text + caplog.text
     assert client.post("/auth/login", json={"username": "anna", "password": "anna-pass-2"}).status_code == 200
     assert client.post("/auth/login", json={"username": "anna", "password": "anna-pass-1"}).status_code == 401
 
@@ -106,17 +168,6 @@ def test_new_password_must_be_at_least_eight_characters(client, seeded):
     assert response.status_code == 422
 
 
-def test_stored_password_is_a_hash(client, seeded):
-    client_headers = login(client, "anna", "anna-pass-1")
-    client.post(
-        "/auth/change-password",
-        headers=client_headers,
-        json={"current_password": "anna-pass-1", "new_password": "anna-pass-2"},
-    )
-
-    assert "anna-pass-2" not in seeded["anna"].password_hash
-
-
 def test_user_cannot_list_users(client, seeded):
     response = client.get("/users", headers=login(client, "anna", "anna-pass-1"))
 
@@ -131,7 +182,8 @@ def test_admin_lists_users_without_password_hashes(client, seeded):
     assert "password_hash" not in response.text
 
 
-def test_admin_creates_a_user_who_can_log_in(client, seeded):
+def test_admin_creates_a_user_who_can_log_in(client, seeded, caplog):
+    caplog.set_level(logging.DEBUG)
     headers = login(client, "admin", "admin-pass-1")
 
     response = client.post(
@@ -142,7 +194,8 @@ def test_admin_creates_a_user_who_can_log_in(client, seeded):
 
     assert response.status_code == 201
     assert response.json() == {"username": "ben.k", "display_name": "Ben", "role": "user"}
-    assert seeded["ben.k"].password_hash != "ben-secret-1"
+    assert "ben-secret-1" not in seeded["ben.k"].password_hash
+    assert "ben-secret-1" not in response.text + caplog.text
     login(client, "ben.k", "ben-secret-1")
 
 

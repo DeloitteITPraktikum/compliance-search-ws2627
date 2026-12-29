@@ -5,13 +5,7 @@ import pytest
 from compliance_search.auth.tokens import ALGORITHM, create_access_token, decode_access_token
 from compliance_search.clients.clients_config import load_auth_settings
 
-SECRET = "test-secret-with-at-least-32-bytes!!"
-
-
-@pytest.fixture(autouse=True)
-def jwt_secret(monkeypatch):
-    monkeypatch.setenv("JWT_SECRET", SECRET)
-    monkeypatch.setenv("JWT_EXPIRE_MINUTES", "5")
+pytestmark = pytest.mark.usefixtures("auth_settings")
 
 
 def test_token_returns_its_username():
@@ -38,8 +32,8 @@ def test_token_signed_with_another_secret_is_rejected():
         decode_access_token(forged)
 
 
-def test_token_without_expiry_is_rejected():
-    no_expiry = jwt.encode({"sub": "anna"}, SECRET, algorithm=ALGORITHM)
+def test_token_without_expiry_is_rejected(auth_settings):
+    no_expiry = jwt.encode({"sub": "anna"}, auth_settings, algorithm=ALGORITHM)
 
     with pytest.raises(jwt.MissingRequiredClaimError):
         decode_access_token(no_expiry)

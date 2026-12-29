@@ -5,10 +5,7 @@ from compliance_search.auth.bootstrap import ensure_initial_admin
 from compliance_search.auth.passwords import verify_password
 from compliance_search.auth.user_store import StoredUser
 
-
-@pytest.fixture(autouse=True)
-def jwt_secret(monkeypatch):
-    monkeypatch.setenv("JWT_SECRET", "test-secret-with-at-least-32-bytes!!")
+pytestmark = pytest.mark.usefixtures("auth_settings")
 
 
 def test_creates_the_admin_from_env_when_none_exists(monkeypatch, fake_user_store):
