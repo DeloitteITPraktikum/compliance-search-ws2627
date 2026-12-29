@@ -17,6 +17,6 @@ uv run --env-file .env check.py      # five lines that start with ok
 | `download_all_pdfs.py` | Saves every available PDF to `downloads/` without replacing existing files |
 
 `.env` also sets `KEY`, `DOCS_URL` and `GATEWAY_URL` for the [grader](../evals/README.md#run-it-locally).
-In CI, [`evaluate_compliance_search.yml`](../.github/workflows/evaluate_compliance_search.yml) grades your app with the team key `CI_GATEWAY_KEY`. It runs after every merge to `main`; start it by hand for another branch.
+In CI, [`evaluate_compliance_search.yml`](../.github/workflows/evaluate_compliance_search.yml) grades your app with the team key `CI_GATEWAY_KEY`. It runs as a check on pull requests to `main` that change `backend/src`; start it by hand for a branch without one.
 
 Install steps and fixes for common errors: [Quickstart](../handbook/02-quickstart.md).

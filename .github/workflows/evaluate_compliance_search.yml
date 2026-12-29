@@ -1,12 +1,14 @@
 name: Evaluate compliance search
 
 # Grades your app on the sample questions with the team key CI_GATEWAY_KEY.
-# Runs after every merge to main. To grade another branch, start it by hand:
+# Runs as a check on pull requests to main that change backend/src. To grade a branch without one, start it by hand:
 # Actions tab, "Evaluate compliance search", "Run workflow", then pick the branch. From a terminal:
 #   gh workflow run evaluate_compliance_search.yml --ref <branch>
 on:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - "backend/src/**"
   workflow_dispatch:
 
 jobs:

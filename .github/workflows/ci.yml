@@ -1,13 +1,13 @@
 name: ci
 
-# Runs the backend tests on every pull request and on every push to main.
+# Runs the backend tests on every pull request that changes something in backend.
 # A failing test shows up as a failed check in the pull request.
 # The tests use fakes for the LLM, Supabase and the document API, so this
 # workflow needs no secrets. Tests marked "llm" are skipped.
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths:
+      - "backend/**"
 
 jobs:
   backend-tests:
