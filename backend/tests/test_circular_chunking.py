@@ -9,7 +9,7 @@ from compliance_search.ingestion.chunking.metadata import infer_doc_type, infer_
 from compliance_search.ingestion.chunking.text.cleaning import clean
 from compliance_search.ingestion.chunking.units.circulars import layout_row
 from compliance_search.ingestion.grader_keys import normalize_article
-from compliance_search.ingestion.local_output import PARSED_FOLDER, REPOSITORY_ROOT
+from compliance_search.local_output_config import PARSED_FOLDER, REPOSITORY_ROOT
 from compliance_search.ingestion.parsing.watermarks import find_watermarked_pages
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.verification.verify_viewer import category

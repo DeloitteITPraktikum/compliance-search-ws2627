@@ -13,7 +13,7 @@ downloads/
 setup/documents.json
 
 # Local output of the pipeline run by hand: PDFs, metadata, parsed lines, chunks
-# (see backend/src/compliance_search/ingestion/local_output.py)
+# (see backend/src/compliance_search/local_output_config.py)
 out/
 
 # Own

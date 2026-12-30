@@ -27,7 +27,7 @@ from compliance_search.clients.rest.database_api import (
     insert_table_rows,
     update_table_fields,
 )
-from compliance_search.ingestion.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
+from compliance_search.local_output_config import CHUNKS_FOLDER, REPOSITORY_ROOT
 from compliance_search.models import Chunk
 
 ACTIVE = ACTIVE_DOCUMENT_STATUS

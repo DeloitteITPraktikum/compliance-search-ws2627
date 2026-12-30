@@ -2,6 +2,7 @@
 import jwt
 import pytest
 
+from compliance_search import backend_config
 from compliance_search.auth.tokens import ALGORITHM, create_access_token, decode_access_token
 from compliance_search.clients.clients_config import load_auth_settings
 
@@ -11,21 +12,20 @@ SECRET = "test-secret-with-at-least-32-bytes!!"
 @pytest.fixture(autouse=True)
 def jwt_secret(monkeypatch):
     monkeypatch.setenv("JWT_SECRET", SECRET)
-    monkeypatch.setenv("JWT_EXPIRE_MINUTES", "5")
 
 
 def test_token_returns_its_username():
     assert decode_access_token(create_access_token("anna")) == "anna"
 
 
-def test_token_expiration_defaults_to_480_minutes(monkeypatch):
-    monkeypatch.delenv("JWT_EXPIRE_MINUTES")
+def test_token_expiration_comes_from_backend_config(monkeypatch):
+    monkeypatch.setattr(backend_config, "DEFAULT_TOKEN_EXPIRE_MINUTES", 5)
 
-    assert load_auth_settings().tokenExpireMinutes == 480
+    assert load_auth_settings().tokenExpireMinutes == 5
 
 
 def test_expired_token_is_rejected(monkeypatch):
-    monkeypatch.setenv("JWT_EXPIRE_MINUTES", "-1")
+    monkeypatch.setattr(backend_config, "DEFAULT_TOKEN_EXPIRE_MINUTES", -1)
 
     with pytest.raises(jwt.ExpiredSignatureError):
         decode_access_token(create_access_token("anna"))

@@ -5,7 +5,7 @@ from compliance_search.ingestion.chunking.chunker import chunk_elements, trace_e
 from compliance_search.ingestion.chunking.chunk_documents import read_elements
 from compliance_search.ingestion.chunking.metadata import infer_doc_type, infer_metadata
 from compliance_search.ingestion.grader_keys import normalize_article
-from compliance_search.ingestion.local_output import PARSED_FOLDER
+from compliance_search.local_output_config import PARSED_FOLDER
 from compliance_search.ingestion.verification.check_chunks import find_problems
 from compliance_search.ingestion.verification.verify_viewer import category
 

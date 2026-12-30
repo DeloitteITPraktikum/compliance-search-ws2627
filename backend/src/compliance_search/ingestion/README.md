@@ -120,4 +120,4 @@ out/
 └── verify/<id>/                                   viewer and server
 ```
 
-`out/` is in `.gitignore`. Everything in it is generated and can be deleted at any time. The folders are set in `local_output.py`.
+`out/` is in `.gitignore`. Everything in it is generated and can be deleted at any time. The folders are set in [local_output_config.py](../local_output_config.py).

@@ -14,7 +14,7 @@ commands can be run by hand to inspect their output:
     out/metadata/<id>.json         the row from the table documents
 
 PDFs for inactive documents are removed from out/pdfs/. The folders are set in
-ingestion/local_output.py.
+local_output_config.py.
 
 Needs SUPABASE_API_KEY. The database URL is configured in backend_config.py.
 """
@@ -31,7 +31,7 @@ import requests
 from compliance_search.backend_config import ACTIVE_DOCUMENT_STATUS, DOCUMENTS_TABLE
 from compliance_search.clients.clients_config import load_database_api_settings
 from compliance_search.clients.rest.database_api import create_database_session, download_pdf, load_all_rows
-from compliance_search.ingestion.local_output import METADATA_FOLDER, PDF_FOLDER
+from compliance_search.local_output_config import METADATA_FOLDER, PDF_FOLDER
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.models.documents import DownloadedDocument
 from compliance_search.ingestion.run_report import record_failure

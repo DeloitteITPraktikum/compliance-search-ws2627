@@ -15,7 +15,7 @@ from pathlib import Path
 
 from docling.document_converter import DocumentConverter
 
-from compliance_search.ingestion.local_output import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
+from compliance_search.local_output_config import PARSED_FOLDER, PDF_FOLDER, REPOSITORY_ROOT, SOURCE_HASH_FILE
 from compliance_search.ingestion.models.document_types import SUPPORTED_DOC_TYPES
 from compliance_search.ingestion.models.documents import DownloadedDocument, ParsedDocument
 from compliance_search.ingestion.parsing.parser import create_converter, parse_pdf, parse_pdf_bytes

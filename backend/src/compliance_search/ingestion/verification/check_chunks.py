@@ -21,7 +21,7 @@ from collections import Counter
 from pathlib import Path
 
 from compliance_search.ingestion.grader_keys import normalize_article
-from compliance_search.ingestion.local_output import CHUNKS_FOLDER, REPOSITORY_ROOT
+from compliance_search.local_output_config import CHUNKS_FOLDER, REPOSITORY_ROOT
 from compliance_search.models import Chunk
 
 # Characters that must not survive parsing and chunking
