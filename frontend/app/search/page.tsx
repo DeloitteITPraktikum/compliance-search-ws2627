@@ -6,12 +6,14 @@ import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type FormE
 import { topics } from "../sources";
 import { FileIcon, RegLensIcon } from "../icons";
 import { useDocumentLanguage } from "../use-document-language";
+import { ChatHistory, type ChatSummary } from "./chat-history";
 import { SourcePanel, type Citation } from "./source-panel";
 import "./search.css";
 
 type Reply = { answer: string; citations: Citation[] };
 type Turn = { question: string; reply: Reply };
 type Selection = { reply: Reply; index: number };
+type SavedChat = { turns: { question: string; response: Reply }[] };
 type LoginResponse = { access_token: string };
 
 const SESSION_TOKEN_KEY = "reglens-access-token";
@@ -79,6 +81,12 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
   const [error, setError] = useState("");
   const [selection, setSelection] = useState<Selection | null>(null);
   const [compact, setCompact] = useState(false);
+  // Set by the first question of a chat, so the backend can save all its questions together.
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [chats, setChats] = useState<ChatSummary[] | null>();
+  const [chatsRequest, setChatsRequest] = useState(0);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false); // small screens only
   const input = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -100,17 +108,113 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
     if (pending) thread.current?.lastElementChild?.scrollIntoView({ block: "start" });
   }, [pending]);
 
+  useEffect(() => {
+    if (chatId) thread.current?.lastElementChild?.scrollIntoView({ block: "start" });
+  }, [chatId]);
+
   useEffect(() => () => request.current?.abort(), []);
 
-  function reset() {
+  useEffect(() => {
+    if (!accessToken) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/chats", {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+        const result: ChatSummary[] = await response.json();
+        setChats(result);
+      } catch {
+        // An expired session also ends here. The next question or opened chat asks for a new login.
+        if (!controller.signal.aborted) setChats(null);
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, [accessToken, chatsRequest]);
+
+  /** Empty the workspace and stop waiting for a running request. */
+  function clearChat() {
     request.current?.abort();
     request.current = null;
+    setChatId(null);
     setTurns([]);
     setPending("");
+    setOpening(null);
     setSelection(null);
     setError("");
+  }
+
+  function reset() {
+    clearChat();
     setDraft("");
+    setHistoryOpen(false);
     input.current?.focus();
+  }
+
+  /** Leave nothing of this user on the page, because someone else may sign in next. */
+  function endSession(message: string) {
+    clearChat();
+    setDraft("");
+    setChats(undefined);
+    setHistoryOpen(false);
+    updateSessionToken(null);
+    setLoginError(message);
+  }
+
+  function expireSession() {
+    endSession(t("Your session expired. Please sign in again.", "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an."));
+  }
+
+  async function openChat(id: string) {
+    setHistoryOpen(false);
+    if (id === chatId) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setPending("");
+    setError("");
+    setOpening(id);
+    try {
+      const response = await fetch("/chats/" + id, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: controller.signal,
+      });
+      if (response.status === 401) return expireSession();
+      if (!response.ok) throw new Error();
+      const chat: SavedChat = await response.json();
+      setTurns(chat.turns.map(({ question, response }) => ({ question, reply: response })));
+      setChatId(id);
+      setSelection(null);
+    } catch {
+      if (!controller.signal.aborted) {
+        setError(t("Couldn’t open the chat. Please try again.", "Der Chat konnte nicht geöffnet werden. Bitte erneut versuchen."));
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        request.current = null;
+        setOpening(null);
+      }
+    }
+  }
+
+  async function removeChat(chat: ChatSummary) {
+    // Before the request, because the user may open another chat while it runs.
+    if (chat.id === chatId) reset();
+    try {
+      const response = await fetch("/chats/" + chat.id, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (response.status === 401) return expireSession();
+      // 404: the chat is already gone, for example deleted in another tab.
+      if (!response.ok && response.status !== 404) throw new Error();
+      setChats((previous) => previous && previous.filter(({ id }) => id !== chat.id));
+    } catch {
+      setError(t("Couldn’t delete the chat. Please try again.", "Der Chat konnte nicht gelöscht werden. Bitte erneut versuchen."));
+    }
   }
 
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -148,14 +252,7 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
   }
 
   function logout() {
-    request.current?.abort();
-    request.current = null;
-    updateSessionToken(null);
-    setTurns([]);
-    setPending("");
-    setSelection(null);
-    setError("");
-    setLoginError("");
+    endSession("");
   }
 
   async function ask(event: FormEvent<HTMLFormElement>) {
@@ -164,6 +261,8 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
     if (!accessToken || !question || request.current) return;
     const controller = new AbortController();
     request.current = controller;
+    const id = chatId ?? crypto.randomUUID();
+    setChatId(id);
     setError("");
     setPending(question);
     setDraft("");
@@ -174,19 +273,24 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({ question, chat_id: id }),
         signal: controller.signal,
       });
-      if (response.status === 401) {
-        updateSessionToken(null);
-        setDraft(question);
-        setLoginError(t("Your session expired. Please sign in again.", "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an."));
-        return;
-      }
+      if (response.status === 401) return expireSession();
       if (!response.ok) throw new Error();
       const reply: Reply = await response.json();
       if (typeof reply.answer !== "string" || !Array.isArray(reply.citations)) throw new Error();
       setTurns((previous) => [...previous, { question, reply }]);
+      if (response.headers.get("X-Chat-Saved") === "false") {
+        setError(t("This answer couldn’t be saved to your history.", "Diese Antwort konnte nicht gespeichert werden."));
+      } else {
+        // Move the chat to the top here instead of requesting the whole list after each answer.
+        setChats((previous) => previous && [
+          previous.find((chat) => chat.id === id) ?? { id, title: question },
+          ...previous.filter((chat) => chat.id !== id),
+        ]);
+        if (!chats) setChatsRequest((count) => count + 1);
+      }
     } catch {
       if (!controller.signal.aborted) {
         setDraft(question);
@@ -208,7 +312,9 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
   const newLabel = t("New chat", "Neuer Chat");
   const overviewUrl = german ? "/?lang=de" : "/";
   const home = t("Overview", "Übersicht");
-  const sidebar = compact
+  const sidebar = historyOpen
+    ? t("Close history", "Verlauf schließen")
+    : compact
     ? t("Expand sidebar", "Seitenleiste öffnen")
     : t("Collapse sidebar", "Seitenleiste einklappen");
   const placeholder = empty
@@ -311,13 +417,21 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
       lang={german ? "de" : "en"}
       data-space={empty ? "search" : "chat"}
       className={compact ? "compact" : ""}
+      data-history={historyOpen ? "open" : undefined}
       data-evidence={selection ? "open" : undefined}
       onKeyDown={(event) => {
-        if (event.key === "Escape") setSelection(null);
+        if (event.key !== "Escape") return;
+        setSelection(null);
+        setHistoryOpen(false);
       }}
     >
       <div className="workspace">
-        <div id="desk-slot">
+        <div
+          id="desk-slot"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setHistoryOpen(false);
+          }}
+        >
           <aside id="sidebar" aria-label="Navigation">
             <div className="side-top">
               <Link href={overviewUrl} className="product-name">
@@ -328,7 +442,7 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
                 className="rail-icon"
                 title={sidebar}
                 aria-label={sidebar}
-                onClick={() => setCompact(!compact)}
+                onClick={() => (historyOpen ? setHistoryOpen(false) : setCompact(!compact))}
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -362,6 +476,15 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
                 ← <span>{home}</span>
               </Link>
             </div>
+            <ChatHistory
+              chats={chats}
+              active={chatId}
+              opening={opening}
+              answering={!!pending}
+              german={german}
+              open={openChat}
+              remove={removeChat}
+            />
           </aside>
         </div>
         <main id="research">
@@ -370,6 +493,16 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
           </button>
           <h1 className="visually-hidden">RegLens</h1>
           <div id="chat-bar">
+            <button
+              id="open-history"
+              className="square"
+              aria-label={t("Open history", "Verlauf öffnen")}
+              aria-controls="sidebar"
+              aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen(true)}
+            >
+              ☰
+            </button>
             <Link href={overviewUrl} id="open-side" aria-label={home}>
               ← RegLens
             </Link>
@@ -480,7 +613,7 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
                   <button
                     type="submit"
                     id="send"
-                    disabled={!!pending || !draft.trim()}
+                    disabled={!!pending || !!opening || !draft.trim()}
                     aria-label={t("Send", "Senden")}
                   >
                     <svg
@@ -516,6 +649,8 @@ function Workspace({ german, initial }: { german: boolean; initial: string }) {
             german={german}
             select={(index) => setSelection({ reply: selection.reply, index })}
             close={() => setSelection(null)}
+            accessToken={accessToken}
+            expireSession={expireSession}
           />
         )}
       </div>

@@ -1,4 +1,4 @@
-"""The FastAPI app with POST /ask and the login and user routes.
+"""The FastAPI app with POST /ask, the login and user routes and the saved chats.
 
 Start it from `backend/`:
 
@@ -20,10 +20,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from compliance_search.api.auth_routes import router as auth_router
+from compliance_search.api.chat_routes import router as chat_router
 from compliance_search.auth.bootstrap import ensure_initial_admin
 from compliance_search.auth.dependencies import get_current_user
 from compliance_search.auth.user_store import StoredUser
 from compliance_search.query.answer.answer_pipeline import answer_question
+from compliance_search.chats import chat_store
 from compliance_search.backend_config import DOCUMENTS_TABLE
 from compliance_search.clients.clients_config import load_database_api_settings
 from compliance_search.clients.rest.database_api import create_database_session, download_pdf, search_table_rows
@@ -42,6 +44,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Compliance Search", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(chat_router)
 
 
 @app.exception_handler(Exception)
@@ -52,9 +55,23 @@ async def internal_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 @app.post("/ask")
-def ask(request: AskRequest, _user: Annotated[StoredUser, Depends(get_current_user)]) -> AskResponse:
-    """Needs a logged-in user of any role. Send the token as `Authorization: Bearer <token>`."""
-    return answer_question(request.question)
+def ask(
+    request: AskRequest, response: Response, user: Annotated[StoredUser, Depends(get_current_user)],
+) -> AskResponse:
+    """Needs a logged-in user of any role. Send the token as `Authorization: Bearer <token>`.
+
+    With a `chat_id` the question and answer are saved to that chat. A failed
+    save does not withhold the answer, the `X-Chat-Saved` header reports it.
+    """
+    answer = answer_question(request.question)
+    if request.chat_id is not None:
+        try:
+            chat_store.save_turn(user.username, request.chat_id, request.question, answer)
+            response.headers["X-Chat-Saved"] = "true"
+        except RestApiError:
+            logger.exception("Saving the chat turn failed")
+            response.headers["X-Chat-Saved"] = "false"
+    return answer
 
 
 # Restrict the ID before it becomes part of a database filter and a storage path.
@@ -96,7 +113,7 @@ def load_source(session: requests.Session, supabase_url: str, document_id: str) 
     return SourceMetadata.model_validate(rows[0])
 
 
-@app.get("/documents/{document_id}")
+@app.get("/documents/{document_id}", dependencies=[Depends(get_current_user)])
 def source(document_id: DocumentId) -> SourceMetadata:
     with database_session() as (session, supabase_url):
         return load_source(session, supabase_url, document_id)
@@ -104,6 +121,7 @@ def source(document_id: DocumentId) -> SourceMetadata:
 
 @app.get(
     "/documents/{document_id}/file",
+    dependencies=[Depends(get_current_user)],
     response_class=Response,
     responses={200: {"content": {"application/pdf": {}}}},
 )

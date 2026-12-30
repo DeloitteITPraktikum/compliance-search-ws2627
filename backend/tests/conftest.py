@@ -10,6 +10,8 @@ from pypdf import PdfWriter
 
 from compliance_search import backend_config
 from compliance_search.auth import user_store
+from compliance_search.auth.passwords import hash_password
+from compliance_search.auth.tokens import create_access_token
 from compliance_search.auth.user_store import StoredUser, UsernameTakenError
 from compliance_search.models import Chunk
 
@@ -39,6 +41,15 @@ def fake_user_store(monkeypatch):
     monkeypatch.setattr(user_store, "update_user", update_user)
     monkeypatch.setattr(user_store, "delete_user", delete_user)
     return users
+
+
+@pytest.fixture
+def auth_headers(monkeypatch):
+    """A logged-in user of the role 'user'. The user lookup is faked, so no database is needed."""
+    monkeypatch.setenv("JWT_SECRET", "test-secret-with-at-least-32-bytes!!")
+    user = StoredUser("tester", "Tester", hash_password("long-enough"), "user")
+    monkeypatch.setattr(user_store, "get_user", lambda username: user if username == "tester" else None)
+    return {"Authorization": f"Bearer {create_access_token('tester')}"}
 
 
 class FakeDatabase:

@@ -1,6 +1,7 @@
-"""Tests for POST /ask: citation ranges, retrieval and error handling."""
+"""Tests for POST /ask: citation ranges, retrieval, error handling and saving to a chat."""
 import json
 from unittest.mock import MagicMock
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,10 +9,9 @@ from fastapi.testclient import TestClient
 from compliance_search import backend_config
 from compliance_search.api import app as app_module
 from compliance_search.api.app import app
-from compliance_search.auth import user_store
-from compliance_search.auth.passwords import hash_password
-from compliance_search.auth.tokens import create_access_token
-from compliance_search.auth.user_store import StoredUser
+from compliance_search.chats import chat_store
+from compliance_search.clients.rest.general_rest_api import RestApiConnectionError
+from compliance_search.models import AskResponse
 from compliance_search.query.answer import answer_pipeline
 from compliance_search.query.answer.prompt_check import TLPT_CHUNK
 from compliance_search.query.retrieval import vector_search
@@ -50,15 +50,6 @@ def gateway(monkeypatch, page_start):
     monkeypatch.setattr(vector_search, "send_api_request", match)
     monkeypatch.setattr(vector_search, "search_table_rows", lambda *args, **kwargs: [row])
     return gateway
-
-
-@pytest.fixture
-def auth_headers(monkeypatch):
-    """A logged-in user of the role 'user'. The user lookup is faked, so no database is needed."""
-    monkeypatch.setenv("JWT_SECRET", "test-secret-with-at-least-32-bytes!!")
-    user = StoredUser("tester", "Tester", hash_password("long-enough"), "user")
-    monkeypatch.setattr(user_store, "get_user", lambda username: user if username == "tester" else None)
-    return {"Authorization": f"Bearer {create_access_token('tester')}"}
 
 
 @pytest.fixture
@@ -185,3 +176,48 @@ def test_ask_requests_the_answer_json_schema(client, gateway):
     response_format = chat.call_args.kwargs["response_format"]
     assert response_format["type"] == "json_schema"
     assert response_format["json_schema"]["strict"] is True
+
+
+CHAT_ID = "11111111-1111-4111-8111-111111111111"
+
+
+@pytest.fixture
+def save_turn(monkeypatch):
+    """Replace the answer pipeline and the chat storage. Returns the mock that saves a turn."""
+    monkeypatch.setattr(app_module, "answer_question", lambda question: AskResponse(answer="Yearly.", citations=[]))
+    save = MagicMock()
+    monkeypatch.setattr(chat_store, "save_turn", save)
+    return save
+
+
+def test_ask_saves_the_turn_to_the_chat_of_the_logged_in_user(client, save_turn):
+    response = client.post("/ask", json={"question": " How often? ", "chat_id": CHAT_ID})
+
+    assert response.headers["X-Chat-Saved"] == "true"
+    save_turn.assert_called_once_with(
+        "tester", UUID(CHAT_ID), "How often?", AskResponse(answer="Yearly.", citations=[]),
+    )
+
+
+def test_ask_without_a_chat_id_saves_nothing(client, save_turn):
+    response = client.post("/ask", json={"question": "How often?"})
+
+    assert response.status_code == 200
+    assert "X-Chat-Saved" not in response.headers
+    save_turn.assert_not_called()
+
+
+def test_ask_still_answers_when_saving_fails(client, save_turn):
+    save_turn.side_effect = RestApiConnectionError("The REST API is unreachable.")
+
+    response = client.post("/ask", json={"question": "How often?", "chat_id": CHAT_ID})
+
+    assert response.status_code == 200
+    assert response.json()["answer"] == "Yearly."
+    assert response.headers["X-Chat-Saved"] == "false"
+
+
+def test_ask_rejects_an_invalid_chat_id(client, save_turn):
+    response = client.post("/ask", json={"question": "How often?", "chat_id": "not-a-uuid"})
+
+    assert response.status_code == 422

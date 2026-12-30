@@ -25,6 +25,8 @@ OUTPUT_DIRECTORY_NAME = "out"
 # Document storage and database
 DOCUMENTS_TABLE = "documents"
 CHUNKS_TABLE = "chunks"
+CHATS_TABLE = "chats"
+SAVE_CHAT_TURN_FUNCTION = "save_chat_turn"
 DOCUMENT_STORAGE_BUCKET = "documents"
 ACTIVE_DOCUMENT_STATUS = "active"
 DATABASE_PAGE_SIZE = 1000
