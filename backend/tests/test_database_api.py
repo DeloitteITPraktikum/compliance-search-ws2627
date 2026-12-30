@@ -86,7 +86,10 @@ def test_delete_table_rows_splits_batches_and_skips_empty_input(fake_send, monke
     database_api.delete_table_rows(None, "https://example.test", "items", "id", ["a", "b", "c"])
     database_api.delete_table_rows(None, "https://example.test", "items", "id", [])
 
-    assert fake_send.call_count == 2
+    assert [call.kwargs["params"] for call in fake_send.call_args_list] == [
+        {"id": 'in.("a","b")'},
+        {"id": 'in.("c")'},
+    ]
 
 
 @pytest.mark.parametrize("document_id", ["", "a/b", r"a\b"])
