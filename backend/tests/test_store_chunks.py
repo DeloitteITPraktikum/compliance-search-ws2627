@@ -168,39 +168,33 @@ def test_changed_document_updates_changed_chunks_and_removes_old_ones(
     assert report["chunks_removed"] == 1
 
 
-def test_all_non_active_documents_lose_all_their_chunks(fake_chunk_database, run_indexing):
+def test_only_deleted_documents_lose_their_chunks(fake_chunk_database, run_indexing):
     database = fake_chunk_database(
         documents={
             "DELETED_EN": "deleted",
             "OLD_EN": "superseded",
             "REPEALED_EN": "repealed",
-            "INACTIVE_EN": "inactive",
             "KEPT_EN": "active",
         },
         chunks=[
             make_chunk("Article 1", "DELETED_EN"),
             make_chunk("Article 1", "OLD_EN"),
             make_chunk("Article 1", "REPEALED_EN"),
-            make_chunk("Article 1", "INACTIVE_EN"),
-            make_chunk("Article 1", "UNKNOWN_EN"),
             make_chunk("Article 1", "KEPT_EN"),
         ],
     )
 
     report = run_indexing([make_chunk("Article 1", "KEPT_EN")])
 
-    assert set(database.chunks) == {"KEPT_EN#Article 1"}
-    assert database.deleted_batches == [
-        ("document_id", [document_id])
-        for document_id in ["DELETED_EN", "INACTIVE_EN", "OLD_EN", "REPEALED_EN", "UNKNOWN_EN"]
-    ]
-    assert report["documents_removed"] == 5
-    assert report["chunks_removed"] == 5
+    assert set(database.chunks) == {"OLD_EN#Article 1", "REPEALED_EN#Article 1", "KEPT_EN#Article 1"}
+    assert database.deleted_batches == [("document_id", ["DELETED_EN"])]
+    assert report["documents_removed"] == 1
+    assert report["chunks_removed"] == 1
 
 
-def test_inactive_documents_are_deleted_independently(monkeypatch, capsys, fake_chunk_database, run_indexing):
+def test_deleted_documents_are_removed_independently(monkeypatch, capsys, fake_chunk_database, run_indexing):
     database = fake_chunk_database(
-        documents={"A_EN": "deleted", "B_EN": "inactive", "C_EN": "superseded"},
+        documents={"A_EN": "deleted", "B_EN": "deleted", "C_EN": "deleted"},
         chunks=[
             make_chunk(document_id="A_EN"),
             make_chunk(document_id="B_EN"),
@@ -225,13 +219,14 @@ def test_inactive_documents_are_deleted_independently(monkeypatch, capsys, fake_
     assert report["documents_removed"] == 2
     assert report["chunks_removed"] == 2
     assert report["documents_failed"] == 1
-    assert "inactive document B_EN" in capsys.readouterr().out
+    assert "deleted document B_EN" in capsys.readouterr().out
 
 
-def test_chunks_of_inactive_documents_are_not_stored(fake_chunk_database, run_indexing):
-    database = fake_chunk_database(documents={"DELETED_EN": "deleted"})
+@pytest.mark.parametrize("status", ["deleted", "superseded", "repealed"])
+def test_chunks_of_inactive_documents_are_not_stored(fake_chunk_database, run_indexing, status):
+    database = fake_chunk_database(documents={"OLD_EN": status})
 
-    run_indexing([make_chunk("Article 1", "DELETED_EN")])
+    run_indexing([make_chunk("Article 1", "OLD_EN")])
 
     assert database.chunks == {}
 
@@ -275,7 +270,7 @@ def test_changed_chunker_version_updates_unchanged_text(fake_chunk_database, run
     assert database.chunks[old.chunk_id].chunker_version == "3"
 
 
-def test_all_non_active_chunks_removed_without_new_chunks(fake_chunk_database, run_indexing):
+def test_only_deleted_chunks_removed_without_new_chunks(fake_chunk_database, run_indexing):
     database = fake_chunk_database(
         documents={
             "DELETED_EN": "deleted",
@@ -291,14 +286,10 @@ def test_all_non_active_chunks_removed_without_new_chunks(fake_chunk_database, r
 
     report = run_indexing([])
 
-    assert database.chunks == {}
-    assert report["documents_removed"] == 3
-    assert report["chunks_removed"] == 3
-    assert database.deleted_batches == [
-        ("document_id", ["DELETED_EN"]),
-        ("document_id", ["OLD_EN"]),
-        ("document_id", ["REPEALED_EN"]),
-    ]
+    assert {chunk.document_id for chunk in database.chunks.values()} == {"OLD_EN", "REPEALED_EN"}
+    assert report["documents_removed"] == 1
+    assert report["chunks_removed"] == 1
+    assert database.deleted_batches == [("document_id", ["DELETED_EN"])]
 
 
 def sync_fakes(monkeypatch, database, metadata, chunks, client):
@@ -389,4 +380,27 @@ def test_sync_repairs_citations_and_missing_chunks_then_skips(
     assert report["documents_skipped"] == 1
     assert report["chunks"]["documents_removed"] == 1
     assert inactive.chunk_id not in database.chunks
+    sync.download_pdf.assert_not_called()
+
+
+@pytest.mark.parametrize("status", ["superseded", "repealed"])
+def test_nightly_sync_keeps_chunks_when_document_becomes_outdated(
+    monkeypatch, fake_chunk_database, fake_embedding_client, status
+):
+    chunk = make_chunk()
+    database = fake_chunk_database(documents={chunk.document_id: "active"})
+    metadata = {"id": chunk.document_id, "doc_type": chunk.doc_type}
+    sync = sync_fakes(monkeypatch, database, metadata, [chunk], fake_embedding_client)
+    sync.update_chunks(URL, "fake-key")
+    sync.download_pdf.reset_mock()
+
+    database.documents[chunk.document_id] = status
+    # Another active document keeps the run on the fingerprint path.
+    other = dict(metadata, id="OTHER_EN", doc_type="unsupported")
+    database.documents["OTHER_EN"] = "active"
+    sync.load_active_documents.return_value = [other]
+    report = sync.update_chunks(URL, "fake-key")
+
+    assert database.chunks == {chunk.chunk_id: chunk}
+    assert report["chunks"]["documents_removed"] == 0
     sync.download_pdf.assert_not_called()

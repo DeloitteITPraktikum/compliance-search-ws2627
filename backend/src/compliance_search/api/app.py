@@ -24,7 +24,7 @@ from compliance_search.auth.bootstrap import ensure_initial_admin
 from compliance_search.auth.dependencies import get_current_user
 from compliance_search.auth.user_store import StoredUser
 from compliance_search.query.answer.answer_pipeline import answer_question
-from compliance_search.backend_config import DOCUMENTS_TABLE
+from compliance_search.backend_config import DELETED_DOCUMENT_STATUS, DOCUMENTS_TABLE
 from compliance_search.clients.clients_config import load_database_api_settings
 from compliance_search.clients.rest.database_api import create_database_session, download_pdf, search_table_rows
 from compliance_search.clients.rest.general_rest_api import RestApiError
@@ -91,7 +91,7 @@ def load_source(session: requests.Session, supabase_url: str, document_id: str) 
     )
     if not rows:
         raise HTTPException(status_code=404, detail="Document unavailable")
-    if rows[0]["status"] == "deleted":
+    if rows[0]["status"] == DELETED_DOCUMENT_STATUS:
         raise HTTPException(status_code=410, detail="Document deleted")
     return SourceMetadata.model_validate(rows[0])
 

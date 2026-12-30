@@ -15,6 +15,7 @@ import requests
 from compliance_search.backend_config import (
     ACTIVE_DOCUMENT_STATUS,
     CHUNKS_TABLE,
+    DELETED_DOCUMENT_STATUS,
     DOCUMENTS_TABLE,
 )
 from compliance_search.clients.clients_config import load_database_api_settings
@@ -168,13 +169,17 @@ def group_by_document(chunks: Iterable[Chunk]) -> dict[str, list[Chunk]]:
     return grouped
 
 
-def remove_inactive_chunks(
+def remove_deleted_chunks(
     session: requests.Session,
     supabase_url: str,
     statuses: dict[str, str],
     stored_counts: Counter[str],
 ) -> dict[str, int]:
-    """Delete chunks for non-active documents, including on an otherwise idle run."""
+    """Delete chunks of documents marked deleted, including on an otherwise idle run.
+
+    Superseded and repealed documents keep their chunks. The database function
+    match_chunks hides them from search because it only returns active documents.
+    """
     report = {
         "documents_updated": 0,
         "documents_unchanged": 0,
@@ -183,12 +188,12 @@ def remove_inactive_chunks(
         "chunks_stored": 0,
         "chunks_removed": 0,
     }
-    inactive_documents = [
+    deleted_documents = [
         document_id
         for document_id in sorted(stored_counts)
-        if statuses.get(document_id) != ACTIVE
+        if statuses.get(document_id) == DELETED_DOCUMENT_STATUS
     ]
-    for document_id in inactive_documents:
+    for document_id in deleted_documents:
         try:
             delete_table_rows(
                 session,
@@ -199,10 +204,10 @@ def remove_inactive_chunks(
             )
             report["documents_removed"] += 1
             report["chunks_removed"] += stored_counts[document_id]
-            print(f"{document_id}: inactive, removed {stored_counts[document_id]} chunks")
+            print(f"{document_id}: deleted, removed {stored_counts[document_id]} chunks")
         except Exception as error:
             report["documents_failed"] += 1
-            print(f"ERROR: could not remove chunks for inactive document {document_id}: {error}")
+            print(f"ERROR: could not remove chunks for deleted document {document_id}: {error}")
     return report
 
 
@@ -223,11 +228,11 @@ def update_all_chunks(
     embeddingClient: Any,
     chunks: Iterable[Chunk],
 ) -> dict[str, int]:
-    """Remove inactive documents' chunks and update active documents one by one."""
+    """Remove deleted documents' chunks and update active documents one by one."""
     statuses = load_document_statuses(session, supabaseUrl)
     stored = load_stored_chunks(session, supabaseUrl)
     stored_counts = Counter(row["document_id"] for row in stored.values())
-    report = remove_inactive_chunks(session, supabaseUrl, statuses, stored_counts)
+    report = remove_deleted_chunks(session, supabaseUrl, statuses, stored_counts)
 
     for document_id, document_chunks in group_by_document(chunks).items():
         if statuses.get(document_id) != ACTIVE:

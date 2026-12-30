@@ -33,7 +33,7 @@ from compliance_search.ingestion.indexing.store_chunks import (
     ACTIVE,
     load_document_statuses,
     load_stored_chunks,
-    remove_inactive_chunks,
+    remove_deleted_chunks,
     update_all_chunks,
     update_document,
 )
@@ -44,8 +44,12 @@ from compliance_search.ingestion.run_report import record_failure
 
 
 def document_fingerprint(metadata: dict[str, Any]) -> str:
-    """Identify the PDF and metadata that affect its chunk output."""
-    fields = ("sha256", "title", "family_id", "version_date", "language", "doc_type")
+    """Identify the PDF, its version date and the chunker that produced the chunks.
+
+    version_date is included because citations use it as the version. Status is
+    left out because search reads it from the documents table.
+    """
+    fields = ("sha256", "version_date")
     payload = {
         "metadata": {key: metadata.get(key) for key in fields},
         "chunker_version": chunking.CHUNKER_VERSION,
@@ -131,7 +135,7 @@ def update_chunks(
     *,
     force: bool = False,
 ) -> dict[str, Any]:
-    """Process changed documents and remove chunks for inactive documents."""
+    """Process changed documents and remove chunks for deleted documents."""
     session = create_database_session(supabaseApiKey)
     embedding_client = create_openai_client(apiKey=gatewayKey)
     documents = load_active_documents(session, supabaseUrl)
@@ -147,7 +151,7 @@ def update_chunks(
     stored = load_stored_chunks(session, supabaseUrl)
     stored_counts = Counter(row["document_id"] for row in stored.values())
     statuses = load_document_statuses(session, supabaseUrl)
-    chunk_report = remove_inactive_chunks(session, supabaseUrl, statuses, stored_counts)
+    chunk_report = remove_deleted_chunks(session, supabaseUrl, statuses, stored_counts)
     report: dict[str, Any] = {
         "documents_processed": 0,
         "documents_indexed": 0,
